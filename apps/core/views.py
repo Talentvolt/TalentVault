@@ -9,7 +9,9 @@ from django.http import JsonResponse, HttpResponse, FileResponse, Http404, HttpR
 from django.views.generic import TemplateView, ListView, DetailView, View, CreateView, UpdateView, DeleteView
 from django.utils.decorators import method_decorator
 from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.views.decorators.http import require_POST
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.db import transaction
@@ -2060,6 +2062,178 @@ class JobActionView(RecruiterRequiredMixin, View):
         if not is_admin_user(request.user) and getattr(request.user, 'role', None) in [User.Role.RECRUITER, User.Role.COMPANY_ADMIN]:
             return redirect('frontend:recruiter_jobs')
         return redirect('frontend:jobs')
+
+@login_required
+def main_job_dashboard(request):
+    """Company-wise job activity dashboard with an interactive company drill-down."""
+    user = request.user
+
+    # Tenant-scoped jobs (respects admin / recruiter / candidate visibility rules).
+    jobs_qs = get_tenant_jobs_qs(user)
+
+    # 1. Per-company status counts, scoped to the jobs this user is allowed to see.
+    company_rows = (
+        jobs_qs.values('company_id', 'company__name')
+        .annotate(
+            open_count=Count('id', filter=Q(status=Job.JobStatus.ACTIVE)),
+            on_hold_count=Count('id', filter=Q(status=Job.JobStatus.ON_HOLD)),
+            draft_count=Count('id', filter=Q(status=Job.JobStatus.DRAFT)),
+            closed_count=Count('id', filter=Q(status=Job.JobStatus.CLOSED)),
+            high_count=Count('id', filter=Q(priority=Job.Priority.HIGH)),
+            low_count=Count('id', filter=Q(priority=Job.Priority.LOW)),
+            total_jobs=Count('id'),
+        )
+    )
+
+    # 2. Per-company candidate (application) counts across all of their visible jobs.
+    candidate_map = {
+        row['company_id']: row['candidates_count']
+        for row in jobs_qs.values('company_id').annotate(
+            candidates_count=Count('applications', distinct=True)
+        )
+    }
+
+    AVATAR_PALETTE = [
+        ('#dbeafe', '#2563eb'),
+        ('#dcfce7', '#16a34a'),
+        ('#fee2e2', '#dc2626'),
+        ('#fef3c7', '#d97706'),
+        ('#ede9fe', '#7c3aed'),
+        ('#cffafe', '#0891b2'),
+        ('#fce7f3', '#db2777'),
+        ('#e2e8f0', '#475569'),
+    ]
+
+    def build_company(row):
+        name = (row['company__name'] or '').strip() or 'Unknown Company'
+        initials = ''.join([p[0] for p in name.split()[:2]]).upper()
+        if not initials:
+            initials = name[:2].upper()
+        if len(initials) < 2 and len(name) >= 2:
+            initials = name[:2].upper()
+        color_index = sum(ord(c) for c in name) % len(AVATAR_PALETTE)
+        avatar_bg, avatar_color = AVATAR_PALETTE[color_index]
+        return {
+            'id': str(row['company_id']),
+            'name': name,
+            'initials': initials,
+            'avatar_bg': avatar_bg,
+            'avatar_color': avatar_color,
+            'open_count': row['open_count'],
+            'on_hold_count': row['on_hold_count'],
+            'draft_count': row['draft_count'],
+            'closed_count': row['closed_count'],
+            'candidates_count': candidate_map.get(row['company_id'], 0),
+            'high_count': row['high_count'],
+            'low_count': row['low_count'],
+            'priority': 'HIGH' if row['high_count'] > 0 else 'LOW',
+            'total_jobs': row['total_jobs'],
+        }
+
+    companies = [build_company(row) for row in company_rows]
+
+    # Search filter (by company name).
+    search = request.GET.get('search', '').strip()
+    if search:
+        companies = [c for c in companies if search.lower() in c['name'].lower()]
+
+    # Priority filter (companies with urgent jobs vs. all-low jobs).
+    priority_filter = request.GET.get('priority', '').strip()
+    if priority_filter == 'high':
+        companies = [c for c in companies if c['high_count'] > 0]
+    elif priority_filter == 'low':
+        companies = [c for c in companies if c['high_count'] == 0]
+
+    # Sorting.
+    sort = request.GET.get('sort', 'most_jobs')
+    if sort == 'most_candidates':
+        companies.sort(key=lambda c: (-c['candidates_count'], c['name'].lower()))
+    elif sort == 'az':
+        companies.sort(key=lambda c: c['name'].lower())
+    else:  # most_jobs (default)
+        companies.sort(key=lambda c: (-c['total_jobs'], c['name'].lower()))
+
+    # Resolve the selected company for the drill-down, constrained to the
+    # currently visible (filtered + sorted) company list. When no `company`
+    # query param is present we default to the top company; an empty / "none"
+    # value is treated as an explicit "clear selection".
+    selected_company = None
+    if 'company' in request.GET:
+        company_param = request.GET.get('company', '').strip()
+        if company_param and company_param.lower() not in ('none', 'clear'):
+            selected_company = next((c for c in companies if c['id'] == company_param), None)
+            if selected_company is None:
+                normalized = company_param.replace('-', ' ').strip().lower()
+                selected_company = next((c for c in companies if c['name'].lower() == normalized), None)
+    else:
+        if companies:
+            selected_company = companies[0]
+
+    # Jobs for the drill-down section (only the clicked company).
+    drill_down_jobs = []
+    if selected_company:
+        drill_down_jobs = (
+            jobs_qs.filter(company_id=selected_company['id'])
+            .select_related('company', 'client')
+            .annotate(app_count=Count('applications', distinct=True))
+            .order_by('-created_at')
+        )
+        if priority_filter == 'high':
+            drill_down_jobs = drill_down_jobs.filter(priority=Job.Priority.HIGH)
+        elif priority_filter == 'low':
+            drill_down_jobs = drill_down_jobs.filter(priority=Job.Priority.LOW)
+
+    context = {
+        'companies': companies,
+        'search': search,
+        'sort': sort,
+        'priority_filter': priority_filter,
+        'selected_company': selected_company,
+        'selected_company_id': selected_company['id'] if selected_company else None,
+        'drill_down_jobs': drill_down_jobs,
+    }
+    return render(request, 'main_job_dashboard.html', context)
+
+
+@login_required
+@require_POST
+def main_job_dashboard_priority_toggle(request):
+    """Toggle the priority of a single job, or bulk-toggle every job of a company."""
+    user = request.user
+    jobs_qs = get_tenant_jobs_qs(user)
+
+    job_id = request.POST.get('job_id', '').strip()
+    company_id = request.POST.get('company_id', '').strip()
+    target = request.POST.get('priority', '').strip()
+
+    # Single-job toggle.
+    if job_id:
+        job = get_object_or_404(jobs_qs, id=job_id)
+        if target in (Job.Priority.HIGH, Job.Priority.LOW):
+            new_priority = target
+        else:
+            new_priority = (
+                Job.Priority.HIGH
+                if job.priority == Job.Priority.LOW
+                else Job.Priority.LOW
+            )
+        job.priority = new_priority
+        job.save(update_fields=['priority'])
+        return JsonResponse({'success': True, 'priority': new_priority, 'job_id': str(job.id)})
+
+    # Company-level bulk toggle.
+    if company_id:
+        company_jobs = jobs_qs.filter(company_id=company_id)
+        has_high = company_jobs.filter(priority=Job.Priority.HIGH).exists()
+        if target in (Job.Priority.HIGH, Job.Priority.LOW):
+            new_priority = target
+        else:
+            new_priority = Job.Priority.LOW if has_high else Job.Priority.HIGH
+        company_jobs.update(priority=new_priority)
+        return JsonResponse({'success': True, 'priority': new_priority, 'company_id': company_id})
+
+    return JsonResponse({'success': False, 'error': 'Invalid request'}, status=400)
+
 
 class JobsView(ListView):
     model = Job

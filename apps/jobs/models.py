@@ -16,6 +16,10 @@ class Job(BaseAppModel):
         ON_HOLD = "ON_HOLD", _("On Hold")
         CLOSED = "CLOSED", _("Closed")
 
+    class Priority(models.TextChoices):
+        HIGH = "HIGH", _("High")
+        LOW = "LOW", _("Low")
+
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='jobs')
     client = models.ForeignKey('clients.Client', on_delete=models.SET_NULL, null=True, blank=True, related_name='jobs')
     title = models.CharField(max_length=255, db_index=True)
@@ -58,6 +62,13 @@ class Job(BaseAppModel):
         max_length=20, 
         choices=JobStatus.choices, 
         default=JobStatus.DRAFT,
+        db_index=True
+    )
+
+    priority = models.CharField(
+        max_length=10,
+        choices=Priority.choices,
+        default=Priority.LOW,
         db_index=True
     )
     

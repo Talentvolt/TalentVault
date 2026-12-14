@@ -18,6 +18,8 @@ from .views import (
     HirenestAdminCandidateDetailView,
     HirenestCandidateParserView,
     JobsView,
+    main_job_dashboard,
+    main_job_dashboard_priority_toggle,
     JobCreateView,
     JobUpdateView,
     JobDeleteView,
@@ -127,6 +129,8 @@ urlpatterns = [
     path('dashboard/admin/hirenest-candidates/<uuid:application_id>/', HirenestAdminCandidateDetailView.as_view(), name='admin_hirenest_candidate_detail'),
     path('dashboard/admin/hirenest-candidate-parser/', HirenestCandidateParserView.as_view(), name='admin_hirenest_candidate_parser'),
     
+    path('main-dashboard/', main_job_dashboard, name='main_job_dashboard'),
+    path('main-dashboard/priority/toggle/', main_job_dashboard_priority_toggle, name='main_job_dashboard_priority_toggle'),
     path('jobs/', JobsView.as_view(), name='jobs'),
     path('jobs/new/', JobCreateView.as_view(), name='job_create'),
     path('jobs/<uuid:job_id>/candidates/', JobCandidatesView.as_view(), name='job_candidates'),
