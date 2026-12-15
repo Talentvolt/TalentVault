@@ -68,9 +68,9 @@
                 <div class="row mb-3">
                     <div class="col-12">
                         <label class="form-label">Location <span class="text-danger">*</span></label>
-                        <select name="location" id="id_location" class="form-select select2-location {% if form.location.errors %}is-invalid{% endif %}" required>
-                            {% if object %}<option value="{{ object.location }}" selected>{{ object.location }}</option>{% endif %}
-                        </select>
+                        <input name="location_tags" id="location_tags" class="form-control tagify-location {% if form.location.errors %}is-invalid{% endif %}" placeholder="Select cities or type & press Enter..." autocomplete="off">
+                        <input type="hidden" name="location" id="id_location" value="{{ object.location|default:'' }}">
+                        <div class="form-text">Select multiple cities, or type a custom city and press Enter.</div>
                         {% if form.location.errors %}<div class="invalid-feedback d-block">{{ form.location.errors.0 }}</div>{% endif %}
                     </div>
                 </div>
@@ -318,6 +318,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ location_choices|json_script:"location-choices" }}
 <!-- jQuery, Select2, Tagify, CKEditor -->
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
@@ -522,30 +523,6 @@
             width: '100%'
         });
 
-        $('.select2-location').select2({
-            theme: 'bootstrap-5',
-            placeholder: 'Search for city, district or state...',
-            width: '100%',
-            tags: true,
-            ajax: {
-                url: '{% url "frontend:location_search" %}',
-                dataType: 'json',
-                delay: 250,
-                data: function (params) {
-                    return {
-                        q: params.term
-                    };
-                },
-                processResults: function (data) {
-                    return {
-                        results: data.results
-                    };
-                },
-                cache: true
-            },
-            minimumInputLength: 2
-        });
-
         $('.select2-exp').select2({
             theme: 'bootstrap-5',
             placeholder: 'Select years',
@@ -595,6 +572,48 @@
                 closeOnSelect: false
             }
         });
+
+        // Initialize Tagify for Locations (multi-select cities with custom input)
+        var locationWhitelist = [];
+        var locationChoicesEl = document.getElementById('location-choices');
+        if (locationChoicesEl) {
+            try { locationWhitelist = JSON.parse(locationChoicesEl.textContent); } catch (e) { locationWhitelist = []; }
+        }
+
+        var locationTagify = null;
+        var locationInput = document.querySelector('#location_tags');
+        var hiddenLocation = document.querySelector('#id_location');
+        if (locationInput) {
+            locationTagify = new Tagify(locationInput, {
+                whitelist: locationWhitelist,
+                delimiters: ',',
+                maxTags: 20,
+                enforceWhitelist: false,
+                dropdown: {
+                    maxItems: 50,
+                    classname: "tags-look",
+                    enabled: 0,
+                    closeOnSelect: true
+                }
+            });
+
+            // Pre-populate removable tags when editing an existing job
+            var initialLocations = (hiddenLocation.value || '').split(',')
+                .map(function (s) { return s.trim(); })
+                .filter(Boolean);
+            if (initialLocations.length) {
+                locationTagify.addTags(initialLocations);
+            }
+
+            // Keep the hidden input (name="location") in sync as a comma-separated string
+            function syncLocationHidden() {
+                hiddenLocation.value = locationTagify.value
+                    .map(function (t) { return t.value.trim(); })
+                    .filter(Boolean)
+                    .join(', ');
+            }
+            locationTagify.on('change', syncLocationHidden);
+        }
 
         // Initialize CKEditor
         // Initialize CKEditor
@@ -649,8 +668,12 @@
                     }
                 }
                 if (data.location) {
-                    var locOpt = new Option(data.location, data.location, true, true);
-                    $('#id_location').append(locOpt).trigger('change');
+                    var locs = data.location.split(/[\/,]/).map(function (s) { return s.trim(); }).filter(Boolean);
+                    if (locationTagify) {
+                        locationTagify.addTags(locs);
+                    } else {
+                        $('#id_location').val(data.location);
+                    }
                 }
                 if (data.min_experience !== undefined) $('#id_min_experience').val(data.min_experience).trigger('change');
                 if (data.max_experience !== undefined) $('#id_max_experience').val(data.max_experience).trigger('change');
@@ -675,7 +698,11 @@
         $('#btn_preview_job_post').on('click', function() {
             const title = $('#id_title').val() || 'Job Title';
             const client = $('#id_client option:selected').text() || 'Company';
-            const location = $('#id_location').val() || 'Location';
+            let location = $('#id_location').val() || 'Location';
+            if (locationTagify) {
+                const tagVals = locationTagify.value.map(function (t) { return t.value.trim(); }).filter(Boolean);
+                if (tagVals.length) location = tagVals.join(', ');
+            }
             const workMode = $('select[name=work_mode] option:selected').text() || 'Onsite';
             const jobType = $('select[name=job_type] option:selected').text() || 'Full Time';
             const minExp = $('#id_min_experience').val() || '0';

@@ -56,9 +56,29 @@ from utils.tenant import (
 )
 
 from apps.core.models import Location
-from services.location_service import LocationService
+from services.location_service import LocationService, UNIQUE_MASTER_LOCATIONS
 
 logger = logging.getLogger(__name__)
+
+
+def _job_location_choices():
+    """
+    Build a clean, deduplicated list of city names for the job posting
+    location multi-select, derived from the shared location master data.
+    """
+    cities = set()
+    noise = ('sector', 'phase', 'chowk', 'road', 'extension', 'knowledge',
+             'udyog', 'dlf', 'cyber', 'golf', 'sohna', 'pari')
+    for item in UNIQUE_MASTER_LOCATIONS:
+        for key in ('name', 'city'):
+            val = (item.get(key) or '').strip()
+            if not val:
+                continue
+            low = val.lower()
+            if any(n in low for n in noise) or any(ch.isdigit() for ch in val):
+                continue
+            cities.add(val)
+    return sorted(cities, key=lambda x: x.lower())
 
 
 def noindex_response(view_func):
@@ -2614,6 +2634,7 @@ class JobCreateView(RecruiterRequiredMixin, CreateView):
             label = f"{val:g} LPA" if val < 100 else "1 Crore"
             salaries.append({'value': int(val * 100000), 'label': label})
         context['salary_choices'] = salaries
+        context['location_choices'] = _job_location_choices()
         return context
 
     def form_valid(self, form):
@@ -2698,6 +2719,7 @@ class JobUpdateView(RecruiterRequiredMixin, UpdateView):
             label = f"{val:g} LPA" if val < 100 else "1 Crore"
             salaries.append({'value': int(val * 100000), 'label': label})
         context['salary_choices'] = salaries
+        context['location_choices'] = _job_location_choices()
         return context
 
     def form_valid(self, form):

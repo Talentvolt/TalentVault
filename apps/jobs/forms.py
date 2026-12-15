@@ -35,6 +35,13 @@ class JobForm(forms.ModelForm):
             return [x.strip() for x in data.split(',') if x.strip()]
         return data
 
+    def clean_location(self):
+        data = self.cleaned_data.get('location', '')
+        if isinstance(data, str):
+            parts = [x.strip() for x in data.split(',') if x.strip()]
+            return ', '.join(parts)
+        return data
+
     def clean(self):
         cleaned_data = super().clean()
         min_exp = cleaned_data.get('min_experience')
