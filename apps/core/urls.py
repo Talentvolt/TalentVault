@@ -20,6 +20,7 @@ from .views import (
     JobsView,
     main_job_dashboard,
     main_job_dashboard_priority_toggle,
+    main_job_dashboard_status_toggle,
     JobCreateView,
     JobUpdateView,
     JobDeleteView,
@@ -131,6 +132,7 @@ urlpatterns = [
     
     path('main-dashboard/', main_job_dashboard, name='main_job_dashboard'),
     path('main-dashboard/priority/toggle/', main_job_dashboard_priority_toggle, name='main_job_dashboard_priority_toggle'),
+    path('main-dashboard/toggle-status/', main_job_dashboard_status_toggle, name='main_job_dashboard_status_toggle'),
     path('jobs/', JobsView.as_view(), name='jobs'),
     path('jobs/new/', JobCreateView.as_view(), name='job_create'),
     path('jobs/<uuid:job_id>/candidates/', JobCandidatesView.as_view(), name='job_candidates'),

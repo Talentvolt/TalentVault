@@ -2355,6 +2355,52 @@ def main_job_dashboard_priority_toggle(request):
     return JsonResponse({'success': False, 'error': 'Invalid request'}, status=400)
 
 
+@login_required
+@require_POST
+def main_job_dashboard_status_toggle(request):
+    """Toggle a job between Open (ACTIVE) and Closed (CLOSED)."""
+    user = request.user
+    jobs_qs = get_tenant_jobs_qs(user)
+
+    job_id = request.POST.get('job_id', '').strip()
+    if not job_id:
+        return JsonResponse({'success': False, 'error': 'Invalid request'}, status=400)
+
+    job = get_object_or_404(jobs_qs, id=job_id)
+
+    if job.status == Job.JobStatus.ACTIVE:
+        job.status = Job.JobStatus.CLOSED
+        job.closed_at = timezone.now()
+        job.closed_by = user
+    elif job.status == Job.JobStatus.CLOSED:
+        job.status = Job.JobStatus.ACTIVE
+        job.closed_at = None
+        job.closed_by = None
+    else:
+        return JsonResponse({'success': False, 'error': 'Only Open/Closed jobs can be toggled'}, status=400)
+
+    job.save(update_fields=['status', 'closed_at', 'closed_by'])
+
+    # Recompute the company group counts so the top row updates live.
+    companies = _build_company_summary(jobs_qs)
+    group_key = _job_group_name(job).strip().lower()
+    company = next((c for c in companies if c['key'] == group_key), None)
+
+    payload = {
+        'success': True,
+        'job_id': str(job.id),
+        'status': job.status,
+    }
+    if company:
+        payload.update({
+            'company_id': company['id'],
+            'open_count': company['open_count'],
+            'closed_count': company['closed_count'],
+            'total_jobs': company['total_jobs'],
+        })
+    return JsonResponse(payload)
+
+
 class JobsView(ListView):
     model = Job
     context_object_name = 'jobs'

@@ -81,11 +81,27 @@
         font-weight: 600;
     }
 
-    .md-status-open { background-color: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .md-status-open { background-color: #dcfce7; color: #16a34a; border: 1px solid #bbf7d0; }
     .md-status-draft { background-color: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
     .md-status-hold { background-color: #f0f9ff; color: #0284c7; border: 1px solid #bae6fd; }
-    .md-status-closed { background-color: #f8fafc; color: #64748b; border: 1px solid #cbd5e1; }
+    .md-status-closed { background-color: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
     .md-status-paused { background-color: #faf5ff; color: #7c3aed; border: 1px solid #e9d5ff; }
+
+    .md-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.35rem 0.75rem;
+        border-radius: 30px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        border: 1px solid transparent;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+
+    .md-status-pill:hover { transform: scale(1.04); }
 
     .md-priority-pill {
         display: inline-flex;
@@ -103,8 +119,8 @@
 
     .md-priority-pill:hover { transform: scale(1.04); }
 
-    .md-priority-high { background-color: #fef2f2; color: #b91c1c; border-color: #fecaca; }
-    .md-priority-low { background-color: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .md-priority-high { background-color: #fee2e2; color: #dc2626; border-color: #fecaca; }
+    .md-priority-low { background-color: #eff6ff; color: #2563eb; border-color: #bfdbfe; }
 </style>
 {% endblock %}
 
@@ -135,7 +151,7 @@
                     </div>
                     <select name="priority" class="form-select form-select-sm fw-medium" style="width: auto;" onchange="this.form.submit()" aria-label="Filter by priority">
                         <option value="" {% if not priority_filter %}selected{% endif %}>All Priorities</option>
-                        <option value="high" {% if priority_filter == 'high' %}selected{% endif %}>High — Urgent</option>
+                        <option value="high" {% if priority_filter == 'high' %}selected{% endif %}>High</option>
                         <option value="low" {% if priority_filter == 'low' %}selected{% endif %}>Low</option>
                     </select>
                     <select name="sort" class="form-select form-select-sm fw-medium" style="width: auto;" onchange="this.form.submit()" aria-label="Sort companies">
@@ -165,6 +181,7 @@
                     <tbody>
                         {% for c in companies %}
                         <tr class="company-row {% if c.id == selected_company_id %}selected-company{% endif %}"
+                            data-company-row="{{ c.id }}"
                             data-href="{% url 'frontend:main_job_dashboard' %}?company={{ c.id }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}{% if sort %}&amp;sort={{ sort|urlencode }}{% endif %}{% if priority_filter %}&amp;priority={{ priority_filter|urlencode }}{% endif %}"
                             title="View jobs at {{ c.name }}">
                             <td>
@@ -173,22 +190,22 @@
                                     <span class="fw-semibold text-dark small" style="font-size: 0.82rem;">{{ c.name }}</span>
                                 </div>
                             </td>
-                            <td class="text-center"><span class="fw-semibold text-dark small" style="font-size: 0.8rem;">{{ c.open_count }}</span></td>
+                            <td class="text-center"><span class="fw-semibold text-dark small" style="font-size: 0.8rem;" data-count="open">{{ c.open_count }}</span></td>
                             <td class="text-center"><span class="fw-semibold text-dark small" style="font-size: 0.8rem;">{{ c.on_hold_count }}</span></td>
                             <td class="text-center"><span class="fw-semibold text-dark small" style="font-size: 0.8rem;">{{ c.draft_count }}</span></td>
-                            <td class="text-center"><span class="fw-semibold text-dark small" style="font-size: 0.8rem;">{{ c.closed_count }}</span></td>
+                            <td class="text-center"><span class="fw-semibold text-dark small" style="font-size: 0.8rem;" data-count="closed">{{ c.closed_count }}</span></td>
                             <td class="text-center"><span class="fw-semibold text-dark small" style="font-size: 0.8rem;">{{ c.candidates_count }}</span></td>
                             <td class="text-center">
                                 <button type="button" class="md-priority-pill {% if c.priority == 'HIGH' %}md-priority-high{% else %}md-priority-low{% endif %}"
                                     data-company-key="{{ c.id }}" data-priority="{{ c.priority }}" title="Toggle priority for all jobs at {{ c.name }}">
                                     {% if c.priority == 'HIGH' %}
-                                    <i class="bi bi-exclamation-triangle-fill"></i> High — Urgent hai
+                                    <i class="bi bi-exclamation-triangle-fill"></i> High
                                     {% else %}
-                                    <i class="bi bi-circle"></i> Low — Thik hai, dhoond rahe hain
+                                    <i class="bi bi-circle"></i> Low
                                     {% endif %}
                                 </button>
                             </td>
-                            <td class="text-end"><span class="md-total-pill">{{ c.total_jobs }}</span></td>
+                            <td class="text-end"><span class="md-total-pill" data-count="total">{{ c.total_jobs }}</span></td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -258,15 +275,21 @@
                                 <button type="button" class="md-priority-pill {% if job.priority == 'HIGH' %}md-priority-high{% else %}md-priority-low{% endif %}"
                                     data-job-id="{{ job.id }}" data-priority="{{ job.priority }}" title="Toggle job priority">
                                     {% if job.priority == 'HIGH' %}
-                                    <i class="bi bi-exclamation-triangle-fill"></i> High — Urgent hai
+                                    <i class="bi bi-exclamation-triangle-fill"></i> High
                                     {% else %}
-                                    <i class="bi bi-circle"></i> Low — Thik hai, dhoond rahe hain
+                                    <i class="bi bi-circle"></i> Low
                                     {% endif %}
                                 </button>
                             </td>
                             <td>
                                 {% if job.status == 'ACTIVE' %}
-                                    <span class="md-status-badge md-status-open"><i class="bi bi-check-circle-fill"></i> Open</span>
+                                    <button type="button" class="md-status-pill md-status-open" data-status-job-id="{{ job.id }}" data-status="ACTIVE" title="Click to close">
+                                        <i class="bi bi-check-circle-fill"></i> Open
+                                    </button>
+                                {% elif job.status == 'CLOSED' %}
+                                    <button type="button" class="md-status-pill md-status-closed" data-status-job-id="{{ job.id }}" data-status="CLOSED" title="Click to reopen">
+                                        <i class="bi bi-x-circle-fill"></i> Closed
+                                    </button>
                                 {% elif job.status == 'ON_HOLD' %}
                                     <span class="md-status-badge md-status-hold"><i class="bi bi-pause-circle-fill"></i> On Hold</span>
                                 {% elif job.status == 'DRAFT' %}
@@ -279,9 +302,6 @@
                             </td>
                             <td class="text-end">
                                 <div class="d-flex justify-content-end align-items-center gap-1">
-                                    <a href="{% url 'frontend:public_job_share' job.id %}" target="_blank" class="btn btn-sm btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1" style="border-radius: 8px;">
-                                        <i class="bi bi-eye"></i> View
-                                    </a>
                                     <a href="{% url 'frontend:job_edit' job.id %}" class="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1" style="border-radius: 8px;">
                                         <i class="bi bi-pencil"></i> Edit
                                     </a>
@@ -330,11 +350,36 @@
             el.setAttribute('data-priority', priority);
             if (priority === 'HIGH') {
                 el.classList.add('md-priority-high');
-                el.innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i> High — Urgent hai';
+                el.innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i> High';
             } else {
                 el.classList.add('md-priority-low');
-                el.innerHTML = '<i class="bi bi-circle"></i> Low — Thik hai, dhoond rahe hain';
+                el.innerHTML = '<i class="bi bi-circle"></i> Low';
             }
+        }
+
+        function renderStatusPill(el, status) {
+            el.classList.remove('md-status-open', 'md-status-closed');
+            el.setAttribute('data-status', status);
+            if (status === 'ACTIVE') {
+                el.classList.add('md-status-open');
+                el.innerHTML = '<i class="bi bi-check-circle-fill"></i> Open';
+                el.title = 'Click to close';
+            } else {
+                el.classList.add('md-status-closed');
+                el.innerHTML = '<i class="bi bi-x-circle-fill"></i> Closed';
+                el.title = 'Click to reopen';
+            }
+        }
+
+        function updateCompanyCounts(companyId, data) {
+            var row = document.querySelector('.company-row[data-company-row="' + companyId + '"]');
+            if (!row) return;
+            var openEl = row.querySelector('[data-count="open"]');
+            var closedEl = row.querySelector('[data-count="closed"]');
+            var totalEl = row.querySelector('[data-count="total"]');
+            if (openEl) openEl.textContent = data.open_count;
+            if (closedEl) closedEl.textContent = data.closed_count;
+            if (totalEl) totalEl.textContent = data.total_jobs;
         }
 
         document.querySelectorAll('.md-priority-pill').forEach(function (btn) {
@@ -371,6 +416,35 @@
                 })
                 .catch(function () {
                     if (typeof showToast === 'function') showToast('Failed to update priority', 'error');
+                });
+            });
+        });
+
+        document.querySelectorAll('.md-status-pill').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+
+                var body = new URLSearchParams();
+                body.append('job_id', btn.dataset.statusJobId);
+
+                fetch("{% url 'frontend:main_job_dashboard_status_toggle' %}", {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRFToken': '{{ csrf_token }}',
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: body.toString()
+                })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (!data.success) return;
+                    renderStatusPill(btn, data.status);
+                    if (data.company_id) updateCompanyCounts(data.company_id, data);
+                    if (typeof showToast === 'function') showToast('Status updated', 'success');
+                })
+                .catch(function () {
+                    if (typeof showToast === 'function') showToast('Failed to update status', 'error');
                 });
             });
         });
