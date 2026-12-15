@@ -2083,35 +2083,50 @@ class JobActionView(RecruiterRequiredMixin, View):
             return redirect('frontend:recruiter_jobs')
         return redirect('frontend:jobs')
 
-@login_required
-def main_job_dashboard(request):
-    """Company-wise job activity dashboard with an interactive company drill-down."""
-    user = request.user
+INTERNAL_COMPANY_NAME = 'Internal / TalentVault'
 
-    # Tenant-scoped jobs (respects admin / recruiter / candidate visibility rules).
-    jobs_qs = get_tenant_jobs_qs(user)
 
-    # 1. Per-company status counts, scoped to the jobs this user is allowed to see.
-    company_rows = (
-        jobs_qs.values('company_id', 'company__name')
-        .annotate(
-            open_count=Count('id', filter=Q(status=Job.JobStatus.ACTIVE)),
-            on_hold_count=Count('id', filter=Q(status=Job.JobStatus.ON_HOLD)),
-            draft_count=Count('id', filter=Q(status=Job.JobStatus.DRAFT)),
-            closed_count=Count('id', filter=Q(status=Job.JobStatus.CLOSED)),
-            high_count=Count('id', filter=Q(priority=Job.Priority.HIGH)),
-            low_count=Count('id', filter=Q(priority=Job.Priority.LOW)),
-            total_jobs=Count('id'),
-        )
-    )
+def _canonical_company_name(raw_name):
+    """
+    Normalize a raw client/company name into a canonical display name.
 
-    # 2. Per-company candidate (application) counts across all of their visible jobs.
-    candidate_map = {
-        row['company_id']: row['candidates_count']
-        for row in jobs_qs.values('company_id').annotate(
-            candidates_count=Count('applications', distinct=True)
-        )
-    }
+    Known brand variants (Lumax*, Prince*) are merged into a single identity;
+    every other name is returned trimmed so that only casing/spacing
+    differences are normalized away when grouping.
+    """
+    name = (raw_name or '').strip()
+    low = name.lower()
+    if 'lumax' in low:
+        return 'Lumax Group'
+    if 'prince' in low:
+        return 'Prince Pipes'
+    return name
+
+
+def _job_group_name(job):
+    """
+    Canonical company name used to group a job on the main dashboard.
+
+    Jobs linked to an explicit client are grouped under that client's
+    normalized company name. Jobs without an explicit client are grouped under
+    the internal TalentVault label so external client companies stand out.
+    """
+    if job.client is not None:
+        client_name = (job.client.company_name or '').strip()
+        if client_name:
+            return _canonical_company_name(client_name)
+    return INTERNAL_COMPANY_NAME
+
+
+def _build_company_summary(jobs_qs):
+    """
+    Consolidate visible jobs into per-company rows for the main dashboard.
+
+    Groups jobs by their canonical client/company name (merging Lumax* and
+    Prince* variants plus casing/spacing differences), aggregates the status,
+    priority and candidate counts, and assigns each group a URL-safe slug id.
+    """
+    from django.utils.text import slugify
 
     AVATAR_PALETTE = [
         ('#dbeafe', '#2563eb'),
@@ -2124,33 +2139,114 @@ def main_job_dashboard(request):
         ('#e2e8f0', '#475569'),
     ]
 
-    def build_company(row):
-        name = (row['company__name'] or '').strip() or 'Unknown Company'
-        initials = ''.join([p[0] for p in name.split()[:2]]).upper()
+    jobs = list(
+        jobs_qs.select_related('company', 'client')
+        .annotate(app_count=Count('applications', distinct=True))
+        .order_by('-created_at')
+    )
+
+    groups = {}
+    for job in jobs:
+        name = _job_group_name(job)
+        key = name.strip().lower()
+        group = groups.get(key)
+        if group is None:
+            group = groups[key] = {
+                'key': key,
+                'name': name,
+                'is_internal': key == INTERNAL_COMPANY_NAME.lower(),
+                'jobs': [],
+                'open_count': 0,
+                'on_hold_count': 0,
+                'draft_count': 0,
+                'closed_count': 0,
+                'high_count': 0,
+                'low_count': 0,
+                'candidates_count': 0,
+                'total_jobs': 0,
+            }
+        group['jobs'].append(job)
+        group['total_jobs'] += 1
+
+        status = job.status
+        if status == Job.JobStatus.ACTIVE:
+            group['open_count'] += 1
+        elif status == Job.JobStatus.ON_HOLD:
+            group['on_hold_count'] += 1
+        elif status == Job.JobStatus.DRAFT:
+            group['draft_count'] += 1
+        elif status == Job.JobStatus.CLOSED:
+            group['closed_count'] += 1
+
+        if job.priority == Job.Priority.HIGH:
+            group['high_count'] += 1
+        else:
+            group['low_count'] += 1
+
+        group['candidates_count'] += (job.app_count or 0)
+
+    def _initials(name):
+        parts = [p for p in name.split() if p]
+        if not parts:
+            return (name[:2].upper()) if name else '?'
+        if len(parts) == 1:
+            return parts[0][:2].upper()
+        return (parts[0][0] + parts[1][0]).upper()
+
+    companies = []
+    used_ids = set()
+    for key, group in groups.items():
+        name = group['name']
+
+        base_id = slugify(name) or 'company'
+        cid = base_id
+        suffix = 1
+        while cid in used_ids:
+            suffix += 1
+            cid = f"{base_id}-{suffix}"
+        used_ids.add(cid)
+
+        initials = _initials(name)
         if not initials:
+            initials = (name[:1] or '?').upper()
+        elif len(initials) < 2 and len(name) >= 2:
             initials = name[:2].upper()
-        if len(initials) < 2 and len(name) >= 2:
-            initials = name[:2].upper()
+
         color_index = sum(ord(c) for c in name) % len(AVATAR_PALETTE)
         avatar_bg, avatar_color = AVATAR_PALETTE[color_index]
-        return {
-            'id': str(row['company_id']),
+
+        companies.append({
+            'id': cid,
+            'key': key,
             'name': name,
             'initials': initials,
             'avatar_bg': avatar_bg,
             'avatar_color': avatar_color,
-            'open_count': row['open_count'],
-            'on_hold_count': row['on_hold_count'],
-            'draft_count': row['draft_count'],
-            'closed_count': row['closed_count'],
-            'candidates_count': candidate_map.get(row['company_id'], 0),
-            'high_count': row['high_count'],
-            'low_count': row['low_count'],
-            'priority': 'HIGH' if row['high_count'] > 0 else 'LOW',
-            'total_jobs': row['total_jobs'],
-        }
+            'open_count': group['open_count'],
+            'on_hold_count': group['on_hold_count'],
+            'draft_count': group['draft_count'],
+            'closed_count': group['closed_count'],
+            'candidates_count': group['candidates_count'],
+            'high_count': group['high_count'],
+            'low_count': group['low_count'],
+            'priority': 'HIGH' if group['high_count'] > 0 else 'LOW',
+            'total_jobs': group['total_jobs'],
+            'is_internal': group['is_internal'],
+            'jobs': group['jobs'],
+        })
 
-    companies = [build_company(row) for row in company_rows]
+    return companies
+
+
+@login_required
+def main_job_dashboard(request):
+    """Company-wise job activity dashboard with an interactive company drill-down."""
+    user = request.user
+
+    # Tenant-scoped jobs (respects admin / recruiter / candidate visibility rules).
+    jobs_qs = get_tenant_jobs_qs(user)
+
+    companies = _build_company_summary(jobs_qs)
 
     # Search filter (by company name).
     search = request.GET.get('search', '').strip()
@@ -2164,14 +2260,19 @@ def main_job_dashboard(request):
     elif priority_filter == 'low':
         companies = [c for c in companies if c['high_count'] == 0]
 
-    # Sorting.
+    # Sorting. External client companies always rank above internal jobs.
     sort = request.GET.get('sort', 'most_jobs')
-    if sort == 'most_candidates':
-        companies.sort(key=lambda c: (-c['candidates_count'], c['name'].lower()))
-    elif sort == 'az':
-        companies.sort(key=lambda c: c['name'].lower())
-    else:  # most_jobs (default)
-        companies.sort(key=lambda c: (-c['total_jobs'], c['name'].lower()))
+
+    def _sort_key(c):
+        if sort == 'most_candidates':
+            return (-c['candidates_count'], c['name'].lower())
+        if sort == 'az':
+            return (c['name'].lower(),)
+        return (-c['total_jobs'], c['name'].lower())
+
+    external = sorted([c for c in companies if not c['is_internal']], key=_sort_key)
+    internal = sorted([c for c in companies if c['is_internal']], key=_sort_key)
+    companies = external + internal
 
     # Resolve the selected company for the drill-down, constrained to the
     # currently visible (filtered + sorted) company list. When no `company`
@@ -2181,27 +2282,21 @@ def main_job_dashboard(request):
     if 'company' in request.GET:
         company_param = request.GET.get('company', '').strip()
         if company_param and company_param.lower() not in ('none', 'clear'):
-            selected_company = next((c for c in companies if c['id'] == company_param), None)
+            selected_company = next((c for c in companies if c['id'] == company_param.lower()), None)
             if selected_company is None:
-                normalized = company_param.replace('-', ' ').strip().lower()
-                selected_company = next((c for c in companies if c['name'].lower() == normalized), None)
+                selected_company = next((c for c in companies if c['key'] == company_param.strip().lower()), None)
     else:
         if companies:
             selected_company = companies[0]
 
-    # Jobs for the drill-down section (only the clicked company).
+    # Jobs for the drill-down section (all jobs across every merged variant).
     drill_down_jobs = []
     if selected_company:
-        drill_down_jobs = (
-            jobs_qs.filter(company_id=selected_company['id'])
-            .select_related('company', 'client')
-            .annotate(app_count=Count('applications', distinct=True))
-            .order_by('-created_at')
-        )
+        drill_down_jobs = list(selected_company['jobs'])
         if priority_filter == 'high':
-            drill_down_jobs = drill_down_jobs.filter(priority=Job.Priority.HIGH)
+            drill_down_jobs = [j for j in drill_down_jobs if j.priority == Job.Priority.HIGH]
         elif priority_filter == 'low':
-            drill_down_jobs = drill_down_jobs.filter(priority=Job.Priority.LOW)
+            drill_down_jobs = [j for j in drill_down_jobs if j.priority == Job.Priority.LOW]
 
     context = {
         'companies': companies,
@@ -2218,12 +2313,12 @@ def main_job_dashboard(request):
 @login_required
 @require_POST
 def main_job_dashboard_priority_toggle(request):
-    """Toggle the priority of a single job, or bulk-toggle every job of a company."""
+    """Toggle the priority of a single job, or bulk-toggle every job of a company group."""
     user = request.user
     jobs_qs = get_tenant_jobs_qs(user)
 
     job_id = request.POST.get('job_id', '').strip()
-    company_id = request.POST.get('company_id', '').strip()
+    company_key = request.POST.get('company_key', '').strip()
     target = request.POST.get('priority', '').strip()
 
     # Single-job toggle.
@@ -2241,16 +2336,21 @@ def main_job_dashboard_priority_toggle(request):
         job.save(update_fields=['priority'])
         return JsonResponse({'success': True, 'priority': new_priority, 'job_id': str(job.id)})
 
-    # Company-level bulk toggle.
-    if company_id:
-        company_jobs = jobs_qs.filter(company_id=company_id)
+    # Company-level bulk toggle (across every merged variant of the group).
+    if company_key:
+        companies = _build_company_summary(jobs_qs)
+        selected = next((c for c in companies if c['id'] == company_key), None)
+        if selected is None:
+            return JsonResponse({'success': False, 'error': 'Company not found'}, status=404)
+        job_ids = [j.id for j in selected['jobs']]
+        company_jobs = Job.objects.filter(id__in=job_ids)
         has_high = company_jobs.filter(priority=Job.Priority.HIGH).exists()
         if target in (Job.Priority.HIGH, Job.Priority.LOW):
             new_priority = target
         else:
             new_priority = Job.Priority.LOW if has_high else Job.Priority.HIGH
         company_jobs.update(priority=new_priority)
-        return JsonResponse({'success': True, 'priority': new_priority, 'company_id': company_id})
+        return JsonResponse({'success': True, 'priority': new_priority, 'company_key': company_key})
 
     return JsonResponse({'success': False, 'error': 'Invalid request'}, status=400)
 

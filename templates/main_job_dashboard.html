@@ -180,7 +180,7 @@
                             <td class="text-center"><span class="fw-semibold text-dark small" style="font-size: 0.8rem;">{{ c.candidates_count }}</span></td>
                             <td class="text-center">
                                 <button type="button" class="md-priority-pill {% if c.priority == 'HIGH' %}md-priority-high{% else %}md-priority-low{% endif %}"
-                                    data-company-id="{{ c.id }}" data-priority="{{ c.priority }}" title="Toggle priority for all jobs at {{ c.name }}">
+                                    data-company-key="{{ c.id }}" data-priority="{{ c.priority }}" title="Toggle priority for all jobs at {{ c.name }}">
                                     {% if c.priority == 'HIGH' %}
                                     <i class="bi bi-exclamation-triangle-fill"></i> High — Urgent hai
                                     {% else %}
@@ -344,7 +344,7 @@
 
                 var body = new URLSearchParams();
                 if (btn.dataset.jobId) body.append('job_id', btn.dataset.jobId);
-                if (btn.dataset.companyId) body.append('company_id', btn.dataset.companyId);
+                if (btn.dataset.companyKey) body.append('company_key', btn.dataset.companyKey);
 
                 fetch("{% url 'frontend:main_job_dashboard_priority_toggle' %}", {
                     method: 'POST',
@@ -359,9 +359,9 @@
                     if (!data.success) return;
                     if (data.job_id) {
                         renderPriorityBadge(btn, data.priority);
-                    } else if (data.company_id) {
+                    } else if (data.company_key) {
                         renderPriorityBadge(btn, data.priority);
-                        if (selectedCompanyId && data.company_id === selectedCompanyId) {
+                        if (selectedCompanyId && data.company_key === selectedCompanyId) {
                             document.querySelectorAll('.md-priority-pill[data-job-id]').forEach(function (jobBtn) {
                                 renderPriorityBadge(jobBtn, data.priority);
                             });
