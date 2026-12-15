@@ -580,8 +580,36 @@
         .tv-employer-cta p { color: #C3CEE2; max-width: 560px; font-size: 1.02rem; line-height: 1.65; margin-bottom: 28px; }
 
         /* ---------- Footer ---------- */
-        .tv-footer { background: #16213E; color: #94A3B8; padding: 72px 0 34px; }
-        .tv-footer-brand img { height: 46px; width: auto; object-fit: contain; margin-bottom: 20px; }
+        .tv-footer {
+            background: #16213E;
+            color: #94A3B8;
+            padding: 72px 0 34px;
+            border-top: 1px solid rgba(255, 255, 255, .08);
+            position: relative;
+            overflow: hidden;
+        }
+        .tv-footer::before {
+            content: "";
+            position: absolute;
+            top: -140px;
+            left: -90px;
+            width: 560px;
+            height: 560px;
+            background: radial-gradient(circle, rgba(56, 189, 248, .16) 0%, rgba(15, 118, 110, .10) 45%, transparent 70%);
+            pointer-events: none;
+        }
+        .tv-footer .container { position: relative; z-index: 1; }
+        .tv-footer-brand { margin-bottom: 20px; }
+        .tv-footer-logo-card {
+            display: inline-flex;
+            align-items: center;
+            background: #ffffff;
+            padding: 10px 16px;
+            border-radius: 12px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        }
+        .tv-footer-logo-card img { height: 38px; width: auto; object-fit: contain; }
+        .tv-footer-tagline { color: #CBD5E1; }
         .tv-footer h6 { color: #fff; font-weight: 700; font-size: .95rem; margin-bottom: 18px; }
         .tv-footer-link { display: block; color: #94A3B8; font-size: .92rem; margin-bottom: 13px; transition: color .18s ease; }
         .tv-footer-link:hover { color: #fff; }
@@ -593,7 +621,20 @@
             display: flex; align-items: center; justify-content: center;
             font-size: 1.05rem; transition: all .2s ease;
         }
-        .tv-social-btn:hover { background: var(--teal); color: #fff; border-color: var(--teal); transform: translateY(-2px); }
+        .tv-social-btn:hover { background: rgba(255, 255, 255, .08); color: #fff; border-color: rgba(255, 255, 255, .25); transform: translateY(-2px); }
+        .tv-jobs-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .05);
+            border: 1px solid rgba(255, 255, 255, .08);
+            color: #94A3B8;
+            font-size: .85rem;
+            transition: all .18s ease;
+        }
+        .tv-jobs-pill:hover { background: rgba(255, 255, 255, .08); color: #fff; border-color: rgba(255, 255, 255, .16); }
         .tv-newsletter input {
             height: 50px; border-radius: 12px 0 0 12px; border: 1px solid rgba(255, 255, 255, .12);
             background: rgba(255, 255, 255, .05); color: #fff; padding-left: 16px;
@@ -1034,9 +1075,11 @@
             <div class="row g-5">
                 <div class="col-lg-4">
                     <div class="tv-footer-brand">
-                        <img src="{% static 'images/logo/talentvault-logo.png' %}" alt="TalentVault">
+                        <span class="tv-footer-logo-card">
+                            <img src="{% static 'images/logo/talentvault-logo.png' %}" alt="TalentVault">
+                        </span>
                     </div>
-                    <p style="max-width: 320px;">Connecting exceptional talent with exceptional companies.</p>
+                    <p class="tv-footer-tagline" style="max-width: 320px;">Connecting exceptional talent with exceptional companies.</p>
                     <div class="d-flex gap-2 mt-4">
                         <a href="https://www.linkedin.com/company/talent-vault-tech/about/?viewAsMember=true" target="_blank" rel="noopener noreferrer" class="tv-social-btn" title="LinkedIn" aria-label="LinkedIn"><i class="bi bi-linkedin"></i></a>
                         <a href="https://www.instagram.com/talentvault2020?igsh=OWsydm1wMXdmZGtq" target="_blank" rel="noopener noreferrer" class="tv-social-btn" title="Instagram" aria-label="Instagram"><i class="bi bi-instagram"></i></a>
@@ -1076,14 +1119,14 @@
 
             <div class="mt-5 pt-4" style="border-top: 1px solid rgba(255,255,255,.08);">
                 <h6>Browse Jobs</h6>
-                <div class="d-flex flex-wrap gap-x-4 gap-y-2">
-                    <a href="{% url 'frontend:jobs' %}?search=IT%20Jobs" class="tv-footer-link mb-0">IT Jobs</a>
-                    <a href="{% url 'frontend:jobs' %}?search=Software%20Developer" class="tv-footer-link mb-0">Software Developer Jobs</a>
-                    <a href="{% url 'frontend:jobs' %}?search=Fresher" class="tv-footer-link mb-0">Fresher Jobs</a>
-                    <a href="{% url 'frontend:jobs' %}?search=Remote" class="tv-footer-link mb-0">Remote Jobs</a>
-                    <a href="{% url 'frontend:jobs' %}?work_mode=REMOTE" class="tv-footer-link mb-0">Work From Home Jobs</a>
+                <div class="d-flex flex-wrap align-items-center" style="gap: 10px;">
+                    <a href="{% url 'frontend:jobs' %}?search=IT%20Jobs" class="tv-jobs-pill">IT Jobs</a>
+                    <a href="{% url 'frontend:jobs' %}?search=Software%20Developer" class="tv-jobs-pill">Software Developer Jobs</a>
+                    <a href="{% url 'frontend:jobs' %}?search=Fresher" class="tv-jobs-pill">Fresher Jobs</a>
+                    <a href="{% url 'frontend:jobs' %}?search=Remote" class="tv-jobs-pill">Remote Jobs</a>
+                    <a href="{% url 'frontend:jobs' %}?work_mode=REMOTE" class="tv-jobs-pill">Work From Home Jobs</a>
                     {% for loc in top_locations %}
-                    <a href="{% url 'frontend:jobs' %}?location={{ loc.name|urlencode }}" class="tv-footer-link mb-0">Jobs in {{ loc.name }}</a>
+                    <a href="{% url 'frontend:jobs' %}?location={{ loc.name|urlencode }}" class="tv-jobs-pill">Jobs in {{ loc.name }}</a>
                     {% endfor %}
                 </div>
             </div>
