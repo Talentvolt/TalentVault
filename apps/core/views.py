@@ -5806,6 +5806,48 @@ class RecruitmentReportsView(RecruiterRequiredMixin, TemplateView):
 
         recruiter_rows = sorted(recruiter_rows.values(), key=lambda r: (-r['total'], r['name'].lower()))
 
+        # ---- Rejected / On Hold / Backout Log ----
+        LOG_SUB_STATUSES = {
+            SUB.CLIENT_REJECTED, SUB.INTERVIEW_REJECTED, SUB.FINAL_REJECTED,
+            SUB.INTERNAL_ON_HOLD, SUB.CLIENT_ON_HOLD, SUB.FINAL_ON_HOLD,
+            SUB.BACKED_OUT, SUB.NO_SHOW, SUB.CANDIDATE_NO_SHOW,
+        }
+
+        def client_name_of(app):
+            if app.job and app.job.client and getattr(app.job.client, 'company_name', '').strip():
+                return app.job.client.company_name.strip()
+            if app.job and app.job.company and app.job.company.name.strip():
+                return app.job.company.name.strip()
+            return 'Unassigned'
+
+        rejection_log = []
+        for app in apps:
+            if app.sub_status not in LOG_SUB_STATUSES:
+                continue
+
+            reason = (app.reason or '').strip()
+            if not reason:
+                for h in app.status_history.all():
+                    if h.remarks and h.remarks.strip():
+                        reason = h.remarks.strip()
+                        break
+
+            recruiter = app.recruiter
+            rejection_log.append({
+                'candidate_id': app.candidate_id,
+                'candidate_name': app.candidate.full_name or app.candidate.user.email,
+                'client_name': client_name_of(app),
+                'job_title': app.job.title if app.job else '',
+                'stage_label': app.get_recruitment_stage_display(),
+                'sub_status_label': app.get_sub_status_display(),
+                'reason': reason,
+                'recruiter_name': (recruiter.get_full_name() or '').strip() or (recruiter.email if recruiter else '') or 'Unassigned',
+                'follow_up_date': app.follow_up_date,
+                'updated_at': app.updated_at,
+            })
+
+        rejection_log.sort(key=lambda r: r['updated_at'], reverse=True)
+
         # ---- Overall Pipeline Funnel ----
         stage_labels = dict(ST.choices)
         funnel = []
@@ -5821,6 +5863,7 @@ class RecruitmentReportsView(RecruiterRequiredMixin, TemplateView):
 
         context['client_rows'] = client_rows
         context['recruiter_rows'] = recruiter_rows
+        context['rejection_log'] = rejection_log
         context['funnel'] = funnel
         context['total_applications'] = total
         return context

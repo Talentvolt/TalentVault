@@ -1851,7 +1851,7 @@ body.candidate-saas-body {
                             {{ entry.get_new_stage_display }}
                             {% if entry.new_sub_status %}<span class="badge bg-light text-secondary ms-1" style="font-size:0.68rem;">{{ entry.get_new_sub_status_display }}</span>{% endif %}
                         </div>
-                        {% if entry.remarks %}<div class="text-secondary mt-1" style="font-size:0.78rem;">{{ entry.remarks }}</div>{% endif %}
+                        {% if entry.remarks %}<div class="mt-1 text-secondary" style="font-size:0.78rem;"><span class="fw-semibold text-dark">Reason / Remarks:</span> {{ entry.remarks }}</div>{% endif %}
                         <div class="text-muted d-flex flex-wrap gap-2 mt-1" style="font-size:0.72rem;">
                             <span><i class="bi bi-person me-1"></i>{{ entry.updated_by.get_full_name|default:entry.updated_by.email|default:"System" }}</span>
                             {% if entry.follow_up_date %}<span><i class="bi bi-calendar me-1"></i>Follow-up: {{ entry.follow_up_date|date:"d M Y" }}</span>{% endif %}
@@ -2663,10 +2663,12 @@ function sendCandidateInvitation(candidateId) {
         card.querySelector('.journey-save').addEventListener('click', function () {
             var btn = this;
             var statusEl = card.querySelector('.journey-status');
+            var reasonVal = card.querySelector('.journey-reason').value || '';
             var payload = {
                 stage: card.querySelector('.journey-stage').value,
                 sub_status: card.querySelector('.journey-substatus').value,
-                reason: card.querySelector('.journey-reason').value || '',
+                reason: reasonVal,
+                remarks: reasonVal,
                 follow_up_date: card.querySelector('.journey-followup').value || null,
                 offered_ctc: card.querySelector('.journey-offered-ctc').value || null,
                 offer_release_date: card.querySelector('.journey-offer-release').value || null,

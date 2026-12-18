@@ -128,6 +128,63 @@
     </div>
 </div>
 
+<!-- Rejected / On Hold / Backout Log -->
+<div class="card rr-card mb-4 fade-in">
+    <div class="rr-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <h6 class="fw-bold m-0 text-dark"><i class="bi bi-flag me-2 text-primary"></i>Rejected / On Hold / Backout Log</h6>
+        <span class="text-secondary small m-0">{{ rejection_log|length }} record{{ rejection_log|length|pluralize }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table rr-table align-middle mb-0" style="min-width: 980px;">
+            <thead>
+                <tr>
+                    <th class="text-start ps-4">Candidate</th>
+                    <th class="text-start">Client &amp; Job</th>
+                    <th class="text-start">Stage / Sub-Status</th>
+                    <th class="text-start">Reason / Remarks</th>
+                    <th class="text-start">Recruiter</th>
+                    <th class="text-center">Follow-up Date</th>
+                    <th class="text-end pe-4">Updated At</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rejection_log %}
+                <tr>
+                    <td class="ps-4">
+                        <a href="{% url 'frontend:candidate_detail' row.candidate_id %}" class="fw-semibold text-decoration-none text-dark">{{ row.candidate_name }}</a>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ row.client_name }}</div>
+                        <div class="text-secondary" style="font-size:0.74rem;">{{ row.job_title }}</div>
+                    </td>
+                    <td>
+                        <span class="badge bg-secondary-subtle text-secondary">{{ row.stage_label }}</span>
+                        <span class="badge bg-light text-dark border">{{ row.sub_status_label }}</span>
+                    </td>
+                    <td>
+                        {% if row.reason %}
+                        <span style="font-size:0.82rem; color:#991b1b;">{{ row.reason }}</span>
+                        {% else %}
+                        <span class="text-secondary small">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-secondary">{{ row.recruiter_name }}</td>
+                    <td class="text-center">{{ row.follow_up_date|date:"d M Y"|default:"—" }}</td>
+                    <td class="text-end pe-4 text-secondary">{{ row.updated_at|date:"d M Y H:i" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-5 text-secondary">
+                        <i class="bi bi-check-circle fs-1 d-block mb-3 opacity-50"></i>
+                        No rejected, on-hold or backed-out applications yet.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
 <div class="row g-4 fade-in">
     <!-- 1. Client-wise Recruitment Tracker -->
     <div class="col-12">

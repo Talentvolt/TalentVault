@@ -141,13 +141,17 @@ class ApplicationViewSet(viewsets.ModelViewSet):
 
         application.save()
 
+        # Persist the rejection / on-hold / backout reason into the history
+        # remarks so it is permanently visible in the timeline.
+        remarks = data.get('remarks', '') or data.get('reason', '')
+
         ApplicationStatusHistory.objects.create(
             application=application,
             previous_stage=previous_stage,
             previous_sub_status=previous_sub_status,
             new_stage=application.recruitment_stage,
             new_sub_status=application.sub_status,
-            remarks=data.get('remarks', ''),
+            remarks=remarks,
             follow_up_date=application.follow_up_date,
             created_by=request.user,
             updated_by=request.user,
