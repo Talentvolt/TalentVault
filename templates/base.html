@@ -90,13 +90,13 @@
             {% elif request.user.role == "SUPER_ADMIN" or request.user.is_superuser or request.user.is_staff %}
                 <!-- ADMIN SIDEBAR (Master Control) -->
                 <div class="sidebar-section-label">MAIN</div>
-                <a href="{% url 'frontend:recruiter_dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'recruiter_dashboard' %}active{% endif %}">
-                    <i class="bi bi-grid"></i>
-                    <span>Dashboard</span>
-                </a>
                 <a href="{% url 'frontend:main_job_dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'main_job_dashboard' %}active{% endif %}">
                     <i class="bi bi-bar-chart"></i>
                     <span>Main Dashboard</span>
+                </a>
+                <a href="{% url 'frontend:recruiter_dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'recruiter_dashboard' %}active{% endif %}">
+                    <i class="bi bi-grid"></i>
+                    <span>Dashboard</span>
                 </a>
                 <a href="{% url 'frontend:admin_recruiter_approvals' %}" class="sidebar-link {% if request.resolver_match.url_name == 'admin_recruiter_approvals' %}active{% endif %}">
                     <i class="bi bi-shield-check"></i>
@@ -185,13 +185,13 @@
             {% elif request.user.role == "RECRUITER" or request.user.role == "COMPANY_ADMIN" %}
                 <!-- RECRUITER WORKSPACE SIDEBAR -->
                 <div class="sidebar-section-label">MAIN</div>
-                <a href="{% url 'frontend:recruiter_dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'recruiter_dashboard' %}active{% endif %}">
-                    <i class="bi bi-grid"></i>
-                    <span>Dashboard</span>
-                </a>
                 <a href="{% url 'frontend:main_job_dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'main_job_dashboard' %}active{% endif %}">
                     <i class="bi bi-bar-chart"></i>
                     <span>Main Dashboard</span>
+                </a>
+                <a href="{% url 'frontend:recruiter_dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'recruiter_dashboard' %}active{% endif %}">
+                    <i class="bi bi-grid"></i>
+                    <span>Dashboard</span>
                 </a>
 
                 <div class="sidebar-section-label mt-3">RECRUITMENT</div>

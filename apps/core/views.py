@@ -2238,6 +2238,29 @@ def _build_company_summary(jobs_qs):
     return companies
 
 
+def _drill_down_job_sort_key(job):
+    """
+    Rank a job for the main dashboard drill-down table ordering.
+
+    Sequence (ascending):
+        0. Open (ACTIVE) + High priority
+        1. Open (ACTIVE) + Low priority
+        2. Other statuses (ON_HOLD / DRAFT / PAUSED) + High
+        3. Other statuses + Low
+        4. Closed (CLOSED) + High
+        5. Closed (CLOSED) + Low
+
+    Sorting is stable, so jobs sharing a rank keep their prior
+    (most-recent-first) ordering.
+    """
+    high = job.priority == Job.Priority.HIGH
+    if job.status == Job.JobStatus.ACTIVE:
+        return 0 if high else 1
+    if job.status == Job.JobStatus.CLOSED:
+        return 4 if high else 5
+    return 2 if high else 3
+
+
 @login_required
 def main_job_dashboard(request):
     """Company-wise job activity dashboard with an interactive company drill-down."""
@@ -2297,6 +2320,11 @@ def main_job_dashboard(request):
             drill_down_jobs = [j for j in drill_down_jobs if j.priority == Job.Priority.HIGH]
         elif priority_filter == 'low':
             drill_down_jobs = [j for j in drill_down_jobs if j.priority == Job.Priority.LOW]
+
+    # Sequence the drill-down jobs: Open+High -> Open+Low -> Others (High then
+    # Low) -> Closed (High then Low). Stable sort preserves most-recent-first
+    # ordering within each rank.
+    drill_down_jobs.sort(key=_drill_down_job_sort_key)
 
     context = {
         'companies': companies,

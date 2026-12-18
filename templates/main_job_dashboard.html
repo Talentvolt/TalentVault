@@ -121,6 +121,10 @@
 
     .md-priority-high { background-color: #fee2e2; color: #dc2626; border-color: #fecaca; }
     .md-priority-low { background-color: #eff6ff; color: #2563eb; border-color: #bfdbfe; }
+
+    #company-jobs-section {
+        scroll-margin-top: 90px;
+    }
 </style>
 {% endblock %}
 
@@ -226,7 +230,7 @@
 <!-- Company Drill-Down -->
 <div class="row g-4 fade-in">
     <div class="col-12">
-        <div class="card md-card p-4">
+        <div class="card md-card p-4" id="company-jobs-section">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-3 gap-2">
                 <div>
                     <h6 class="fw-bold m-0 text-dark">
@@ -256,7 +260,7 @@
                     </thead>
                     <tbody>
                         {% for job in drill_down_jobs %}
-                        <tr style="border-bottom: 1px solid #f1f5f9 !important;">
+                        <tr style="border-bottom: 1px solid #f1f5f9 !important;" data-job-row="{{ job.id }}" data-job-status="{{ job.status }}" data-job-priority="{{ job.priority }}">
                             <td>
                                 <a href="{% url 'frontend:public_job_share' job.id %}" target="_blank" class="fw-bold text-dark text-decoration-none d-block" style="font-size: 0.85rem;">
                                     {{ job.title }}
@@ -337,6 +341,15 @@
     document.addEventListener('DOMContentLoaded', function () {
         var selectedCompanyId = "{{ selected_company_id|default:'' }}";
 
+        var urlParams = new URLSearchParams(window.location.search);
+        var companyParam = urlParams.get('company');
+        if (companyParam && companyParam.toLowerCase() !== 'none' && companyParam.toLowerCase() !== 'clear') {
+            var jobsSection = document.getElementById('company-jobs-section');
+            if (jobsSection) {
+                jobsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+
         document.querySelectorAll('.company-row').forEach(function (row) {
             row.addEventListener('click', function (e) {
                 if (e.target.closest('a, button, input, select, form')) return;
@@ -382,6 +395,25 @@
             if (totalEl) totalEl.textContent = data.total_jobs;
         }
 
+        function jobSortRank(status, priority) {
+            var high = priority === 'HIGH';
+            if (status === 'ACTIVE') return high ? 0 : 1;
+            if (status === 'CLOSED') return high ? 4 : 5;
+            return high ? 2 : 3;
+        }
+
+        function reorderDrillDownRows() {
+            var tbody = document.querySelector('#company-jobs-section tbody');
+            if (!tbody) return;
+            var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr[data-job-row]'));
+            if (rows.length < 2) return;
+            rows.sort(function (a, b) {
+                return jobSortRank(a.getAttribute('data-job-status'), a.getAttribute('data-job-priority')) -
+                       jobSortRank(b.getAttribute('data-job-status'), b.getAttribute('data-job-priority'));
+            });
+            rows.forEach(function (row) { tbody.appendChild(row); });
+        }
+
         document.querySelectorAll('.md-priority-pill').forEach(function (btn) {
             btn.addEventListener('click', function (e) {
                 e.preventDefault();
@@ -404,12 +436,20 @@
                     if (!data.success) return;
                     if (data.job_id) {
                         renderPriorityBadge(btn, data.priority);
+                        var jobRow = btn.closest('tr[data-job-row]');
+                        if (jobRow) {
+                            jobRow.setAttribute('data-job-priority', data.priority);
+                            reorderDrillDownRows();
+                        }
                     } else if (data.company_key) {
                         renderPriorityBadge(btn, data.priority);
                         if (selectedCompanyId && data.company_key === selectedCompanyId) {
                             document.querySelectorAll('.md-priority-pill[data-job-id]').forEach(function (jobBtn) {
                                 renderPriorityBadge(jobBtn, data.priority);
+                                var row = jobBtn.closest('tr[data-job-row]');
+                                if (row) row.setAttribute('data-job-priority', data.priority);
                             });
+                            reorderDrillDownRows();
                         }
                     }
                     if (typeof showToast === 'function') showToast('Priority updated', 'success');
@@ -440,6 +480,11 @@
                 .then(function (data) {
                     if (!data.success) return;
                     renderStatusPill(btn, data.status);
+                    var jobRow = btn.closest('tr[data-job-row]');
+                    if (jobRow) {
+                        jobRow.setAttribute('data-job-status', data.status);
+                        reorderDrillDownRows();
+                    }
                     if (data.company_id) updateCompanyCounts(data.company_id, data);
                     if (typeof showToast === 'function') showToast('Status updated', 'success');
                 })
