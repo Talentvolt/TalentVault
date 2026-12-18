@@ -37,6 +37,11 @@
                         <a href="{% url 'frontend:candidate_detail' app.candidate.id %}?job_id={{ selected_job.id }}" class="text-decoration-none text-dark fw-bold small">{{ app.candidate.full_name|default:app.candidate.user.email }}</a>
                         <span class="badge {% if app.match_score >= 90 %}bg-success text-white{% elif app.match_score >= 75 %}bg-primary text-white{% elif app.match_score >= 60 %}bg-warning text-dark{% else %}bg-danger text-white{% endif %} small">{{ app.match_score|floatformat:0 }}%</span>
                     </div>
+                    {% if app.is_follow_up_due %}
+                    <span class="badge rounded-pill d-inline-flex align-items-center gap-1 mb-2" style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;font-size:0.7rem;">
+                        <i class="bi bi-alarm"></i> Follow-up Due
+                    </span>
+                    {% endif %}
                     <div class="text-secondary x-small mb-3"><i class="bi bi-briefcase me-1"></i> {{ app.job.title }}</div>
                     <div class="d-flex justify-content-between align-items-center">
                         <div class="avatar-group d-flex">

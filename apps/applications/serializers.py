@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from apps.applications.models import Application, ApplicationHistory
+from apps.applications.models import Application, ApplicationHistory, InterviewRound
 from apps.jobs.serializers import JobSerializer
 from apps.candidates.serializers import CandidateProfileSerializer
 
@@ -20,10 +20,16 @@ class ApplicationSerializer(serializers.ModelSerializer):
         model = Application
         fields = (
             'id', 'job', 'job_details', 'candidate', 'candidate_details', 
-            'stage', 'match_score', 'cover_letter', 'rejection_reason', 
+            'stage', 'recruitment_stage', 'sub_status', 'match_score', 'cover_letter',
+            'rejection_reason', 'reason', 'follow_up_date', 'offered_ctc',
+            'offer_release_date', 'expected_joining_date', 'actual_joining_date',
+            'replacement_expiry_date',
             'is_active', 'screening_answers', 'history', 'created_at'
         )
-        read_only_fields = ('id', 'stage', 'match_score', 'is_active', 'created_at')
+        read_only_fields = (
+            'id', 'stage', 'recruitment_stage', 'sub_status', 'match_score',
+            'is_active', 'created_at',
+        )
 
 class ApplicationApplySerializer(serializers.Serializer):
     job_id = serializers.UUIDField(required=True)
@@ -69,3 +75,27 @@ class ApplicationApplySerializer(serializers.Serializer):
 class ApplicationTransitionSerializer(serializers.Serializer):
     to_stage = serializers.ChoiceField(choices=Application.ApplicationStage.choices)
     notes = serializers.CharField(required=False, allow_blank=True)
+
+
+class ApplicationStatusUpdateSerializer(serializers.Serializer):
+    stage = serializers.ChoiceField(choices=Application.RecruitmentStage.choices, required=False)
+    sub_status = serializers.ChoiceField(choices=Application.RecruitmentSubStatus.choices, required=False, allow_blank=True)
+    remarks = serializers.CharField(required=False, allow_blank=True)
+    reason = serializers.CharField(required=False, allow_blank=True)
+    follow_up_date = serializers.DateField(required=False, allow_null=True)
+    offered_ctc = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    offer_release_date = serializers.DateField(required=False, allow_null=True)
+    expected_joining_date = serializers.DateField(required=False, allow_null=True)
+    actual_joining_date = serializers.DateField(required=False, allow_null=True)
+    replacement_expiry_date = serializers.DateField(required=False, allow_null=True)
+
+
+class InterviewRoundSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InterviewRound
+        fields = (
+            'id', 'application', 'round_name', 'interview_type', 'interview_date',
+            'interview_time', 'mode', 'interviewer_name', 'status', 'feedback',
+            'result', 'created_at', 'updated_at',
+        )
+        read_only_fields = ('id', 'application', 'created_at', 'updated_at')

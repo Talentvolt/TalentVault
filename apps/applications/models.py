@@ -55,6 +55,108 @@ class Application(BaseAppModel):
         RESIGNED = "RESIGNED", _("Resigned")
         RELIEVED = "RELIEVED", _("Relieved")
 
+    class RecruitmentStage(models.TextChoices):
+        SOURCED = "SOURCED", _("Sourced")
+        INTERNAL_SCREENING = "INTERNAL_SCREENING", _("Internal Screening")
+        SHARED_WITH_CLIENT = "SHARED_WITH_CLIENT", _("Shared with Client")
+        CLIENT_SCREENING = "CLIENT_SCREENING", _("Client Screening")
+        INTERVIEW_PROCESS = "INTERVIEW_PROCESS", _("Interview Process")
+        FINAL_DECISION = "FINAL_DECISION", _("Final Decision")
+        OFFER_JOINING = "OFFER_JOINING", _("Offer & Joining")
+        JOINING_STATUS = "JOINING_STATUS", _("Joining Status")
+        POST_JOINING = "POST_JOINING", _("Post Joining")
+
+    class RecruitmentSubStatus(models.TextChoices):
+        # SOURCED
+        NEW = "NEW", _("New")
+        PROFILE_UPDATED = "PROFILE_UPDATED", _("Profile Updated")
+        DUPLICATE = "DUPLICATE", _("Duplicate")
+        NOT_INTERESTED = "NOT_INTERESTED", _("Not Interested")
+        # INTERNAL_SCREENING
+        PENDING_REVIEW = "PENDING_REVIEW", _("Pending Review")
+        SUITABLE = "SUITABLE", _("Suitable")
+        NOT_SUITABLE = "NOT_SUITABLE", _("Not Suitable")
+        INTERNAL_ON_HOLD = "INTERNAL_ON_HOLD", _("On Hold")
+        # SHARED_WITH_CLIENT
+        PROFILE_SHARED = "PROFILE_SHARED", _("Profile Shared")
+        AWAITING_FEEDBACK = "AWAITING_FEEDBACK", _("Awaiting Feedback")
+        # CLIENT_SCREENING
+        SHORTLISTED = "SHORTLISTED", _("Shortlisted")
+        CLIENT_REJECTED = "CLIENT_REJECTED", _("Rejected")
+        CLIENT_ON_HOLD = "CLIENT_ON_HOLD", _("On Hold")
+        CLIENT_FEEDBACK_PENDING = "CLIENT_FEEDBACK_PENDING", _("Feedback Pending")
+        # INTERVIEW_PROCESS
+        INTERVIEW_SCHEDULED = "INTERVIEW_SCHEDULED", _("Interview Scheduled")
+        RESCHEDULED = "RESCHEDULED", _("Rescheduled")
+        INTERVIEW_COMPLETED = "INTERVIEW_COMPLETED", _("Interview Completed")
+        INTERVIEW_FEEDBACK_PENDING = "INTERVIEW_FEEDBACK_PENDING", _("Feedback Pending")
+        INTERVIEW_SELECTED = "INTERVIEW_SELECTED", _("Selected")
+        INTERVIEW_REJECTED = "INTERVIEW_REJECTED", _("Rejected")
+        CANDIDATE_NO_SHOW = "CANDIDATE_NO_SHOW", _("Candidate No Show")
+        INTERVIEW_CANCELLED = "INTERVIEW_CANCELLED", _("Interview Cancelled")
+        # FINAL_DECISION
+        FINAL_SELECTED = "FINAL_SELECTED", _("Selected")
+        FINAL_REJECTED = "FINAL_REJECTED", _("Rejected")
+        FINAL_ON_HOLD = "FINAL_ON_HOLD", _("On Hold")
+        OFFER_PENDING = "OFFER_PENDING", _("Offer Pending")
+        # OFFER_JOINING
+        OFFER_RELEASED = "OFFER_RELEASED", _("Offer Released")
+        OFFER_ACCEPTED = "OFFER_ACCEPTED", _("Offer Accepted")
+        OFFER_DECLINED = "OFFER_DECLINED", _("Offer Declined")
+        JOINING_DATE_CONFIRMED = "JOINING_DATE_CONFIRMED", _("Joining Date Confirmed")
+        JOINING_DATE_PENDING = "JOINING_DATE_PENDING", _("Joining Date Pending")
+        # JOINING_STATUS
+        JOINED = "JOINED", _("Joined")
+        BACKED_OUT = "BACKED_OUT", _("Backed Out")
+        NO_SHOW = "NO_SHOW", _("No Show")
+        JOINING_DEFERRED = "JOINING_DEFERRED", _("Joining Deferred")
+        # POST_JOINING
+        REPLACEMENT_PERIOD_ACTIVE = "REPLACEMENT_PERIOD_ACTIVE", _("Replacement Period Active")
+        SUCCESSFULLY_CLOSED = "SUCCESSFULLY_CLOSED", _("Successfully Closed")
+        REPLACEMENT_REQUIRED = "REPLACEMENT_REQUIRED", _("Replacement Required")
+
+    # Sub-statuses allowed per standardized recruitment stage.
+    RECRUITMENT_SUB_STATUS_BY_STAGE = {
+        RecruitmentStage.SOURCED: [
+            RecruitmentSubStatus.NEW, RecruitmentSubStatus.PROFILE_UPDATED,
+            RecruitmentSubStatus.DUPLICATE, RecruitmentSubStatus.NOT_INTERESTED,
+        ],
+        RecruitmentStage.INTERNAL_SCREENING: [
+            RecruitmentSubStatus.PENDING_REVIEW, RecruitmentSubStatus.SUITABLE,
+            RecruitmentSubStatus.NOT_SUITABLE, RecruitmentSubStatus.INTERNAL_ON_HOLD,
+        ],
+        RecruitmentStage.SHARED_WITH_CLIENT: [
+            RecruitmentSubStatus.PROFILE_SHARED, RecruitmentSubStatus.AWAITING_FEEDBACK,
+        ],
+        RecruitmentStage.CLIENT_SCREENING: [
+            RecruitmentSubStatus.SHORTLISTED, RecruitmentSubStatus.CLIENT_REJECTED,
+            RecruitmentSubStatus.CLIENT_ON_HOLD, RecruitmentSubStatus.CLIENT_FEEDBACK_PENDING,
+        ],
+        RecruitmentStage.INTERVIEW_PROCESS: [
+            RecruitmentSubStatus.INTERVIEW_SCHEDULED, RecruitmentSubStatus.RESCHEDULED,
+            RecruitmentSubStatus.INTERVIEW_COMPLETED, RecruitmentSubStatus.INTERVIEW_FEEDBACK_PENDING,
+            RecruitmentSubStatus.INTERVIEW_SELECTED, RecruitmentSubStatus.INTERVIEW_REJECTED,
+            RecruitmentSubStatus.CANDIDATE_NO_SHOW, RecruitmentSubStatus.INTERVIEW_CANCELLED,
+        ],
+        RecruitmentStage.FINAL_DECISION: [
+            RecruitmentSubStatus.FINAL_SELECTED, RecruitmentSubStatus.FINAL_REJECTED,
+            RecruitmentSubStatus.FINAL_ON_HOLD, RecruitmentSubStatus.OFFER_PENDING,
+        ],
+        RecruitmentStage.OFFER_JOINING: [
+            RecruitmentSubStatus.OFFER_RELEASED, RecruitmentSubStatus.OFFER_ACCEPTED,
+            RecruitmentSubStatus.OFFER_DECLINED, RecruitmentSubStatus.JOINING_DATE_CONFIRMED,
+            RecruitmentSubStatus.JOINING_DATE_PENDING,
+        ],
+        RecruitmentStage.JOINING_STATUS: [
+            RecruitmentSubStatus.JOINED, RecruitmentSubStatus.BACKED_OUT,
+            RecruitmentSubStatus.NO_SHOW, RecruitmentSubStatus.JOINING_DEFERRED,
+        ],
+        RecruitmentStage.POST_JOINING: [
+            RecruitmentSubStatus.REPLACEMENT_PERIOD_ACTIVE, RecruitmentSubStatus.SUCCESSFULLY_CLOSED,
+            RecruitmentSubStatus.REPLACEMENT_REQUIRED,
+        ],
+    }
+
     job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name='applications')
     candidate = models.ForeignKey(CandidateProfile, on_delete=models.CASCADE, related_name='job_applications')
     recruiter = models.ForeignKey(
@@ -80,6 +182,31 @@ class Application(BaseAppModel):
     rejection_reason = models.TextField(blank=True, null=True)
     is_active = models.BooleanField(default=True)
     in_pipeline = models.BooleanField(default=False, db_index=True)
+
+    # Standardized 9-stage candidate recruitment journey (Phase 1).
+    recruitment_stage = models.CharField(
+        max_length=40,
+        choices=RecruitmentStage.choices,
+        default=RecruitmentStage.SOURCED,
+        db_index=True,
+        blank=True,
+    )
+    sub_status = models.CharField(
+        max_length=40,
+        choices=RecruitmentSubStatus.choices,
+        default=RecruitmentSubStatus.NEW,
+        db_index=True,
+        blank=True,
+    )
+
+    # Optional tracking fields for the recruitment journey.
+    reason = models.TextField(blank=True, default='', help_text="Rejection / On Hold / Backout reason")
+    follow_up_date = models.DateField(null=True, blank=True)
+    offered_ctc = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    offer_release_date = models.DateField(null=True, blank=True)
+    expected_joining_date = models.DateField(null=True, blank=True)
+    actual_joining_date = models.DateField(null=True, blank=True)
+    replacement_expiry_date = models.DateField(null=True, blank=True)
 
     @property
     def candidate_status_display(self):
@@ -229,6 +356,34 @@ class Application(BaseAppModel):
         from services.candidate_matching_service import CandidateMatchingService
         return CandidateMatchingService.calculate_job_ats_score(self.candidate, self.job)
 
+    def is_follow_up_due(self, now=None):
+        """
+        True when the application is stuck in SHARED_WITH_CLIENT (Awaiting
+        Feedback) for more than 3 days, used for the follow-up flag.
+        """
+        from datetime import timedelta
+        from django.utils import timezone as tz
+
+        if self.recruitment_stage != Application.RecruitmentStage.SHARED_WITH_CLIENT:
+            return False
+        if self.sub_status != Application.RecruitmentSubStatus.AWAITING_FEEDBACK:
+            return False
+
+        if now is None:
+            now = tz.now()
+
+        anchor = None
+        for entry in self.status_history.all():
+            if entry.new_stage == Application.RecruitmentStage.SHARED_WITH_CLIENT:
+                anchor = entry.created_at
+                break
+        if anchor is None:
+            anchor = self.updated_at
+        if anchor is None:
+            return False
+
+        return (now - anchor) > timedelta(days=3)
+
 
 class ApplicationHistory(BaseAppModel):
     """
@@ -243,3 +398,104 @@ class ApplicationHistory(BaseAppModel):
         verbose_name = _('application history')
         verbose_name_plural = _('application histories')
         ordering = ['-created_at']
+
+
+# Backward-compatible mapping from the legacy ``stage`` field values to the new
+# standardized (recruitment_stage, sub_status) journey. Used to keep existing
+# rows meaningful without breaking any existing ``stage``-based logic.
+LEGACY_STAGE_TO_RECRUITMENT_MAP = {
+    Application.ApplicationStage.OPEN: (Application.RecruitmentStage.SOURCED, Application.RecruitmentSubStatus.NEW),
+    Application.ApplicationStage.SYSTEM_SUBMITTED: (Application.RecruitmentStage.SOURCED, Application.RecruitmentSubStatus.NEW),
+    Application.ApplicationStage.CLIENT_DUPLICATE: (Application.RecruitmentStage.SOURCED, Application.RecruitmentSubStatus.DUPLICATE),
+    Application.ApplicationStage.SYSTEM_SELECTED: (Application.RecruitmentStage.INTERNAL_SCREENING, Application.RecruitmentSubStatus.SUITABLE),
+    Application.ApplicationStage.AUTOMATION_SKIPPED: (Application.RecruitmentStage.INTERNAL_SCREENING, Application.RecruitmentSubStatus.PENDING_REVIEW),
+    Application.ApplicationStage.SYSTEM_REJECTED: (Application.RecruitmentStage.INTERNAL_SCREENING, Application.RecruitmentSubStatus.NOT_SUITABLE),
+    Application.ApplicationStage.HOLD: (Application.RecruitmentStage.INTERNAL_SCREENING, Application.RecruitmentSubStatus.INTERNAL_ON_HOLD),
+    Application.ApplicationStage.SCREENING_FEEDBACK_PENDING: (Application.RecruitmentStage.SHARED_WITH_CLIENT, Application.RecruitmentSubStatus.AWAITING_FEEDBACK),
+    Application.ApplicationStage.SCREENING_SELECT: (Application.RecruitmentStage.CLIENT_SCREENING, Application.RecruitmentSubStatus.SHORTLISTED),
+    Application.ApplicationStage.SCREENING_REJECT: (Application.RecruitmentStage.CLIENT_SCREENING, Application.RecruitmentSubStatus.CLIENT_REJECTED),
+    Application.ApplicationStage.INTERVIEW_SCHEDULE: (Application.RecruitmentStage.INTERVIEW_PROCESS, Application.RecruitmentSubStatus.INTERVIEW_SCHEDULED),
+    Application.ApplicationStage.INTERVIEW_IN_PROCESS: (Application.RecruitmentStage.INTERVIEW_PROCESS, Application.RecruitmentSubStatus.INTERVIEW_COMPLETED),
+    Application.ApplicationStage.INTERVIEW_SELECT: (Application.RecruitmentStage.FINAL_DECISION, Application.RecruitmentSubStatus.FINAL_SELECTED),
+    Application.ApplicationStage.INTERVIEW_REJECT: (Application.RecruitmentStage.INTERVIEW_PROCESS, Application.RecruitmentSubStatus.INTERVIEW_REJECTED),
+    Application.ApplicationStage.DOCUMENTATION_STAGE: (Application.RecruitmentStage.OFFER_JOINING, Application.RecruitmentSubStatus.OFFER_RELEASED),
+    Application.ApplicationStage.NEGOTIATION_STAGE: (Application.RecruitmentStage.OFFER_JOINING, Application.RecruitmentSubStatus.OFFER_PENDING),
+    Application.ApplicationStage.OFFER_STAGE: (Application.RecruitmentStage.OFFER_JOINING, Application.RecruitmentSubStatus.OFFER_RELEASED),
+    Application.ApplicationStage.ACCEPTED: (Application.RecruitmentStage.OFFER_JOINING, Application.RecruitmentSubStatus.OFFER_ACCEPTED),
+    Application.ApplicationStage.JOINING_CONFIRMATION_REQUESTED: (Application.RecruitmentStage.JOINING_STATUS, Application.RecruitmentSubStatus.JOINING_DATE_PENDING),
+    Application.ApplicationStage.JOINING_CONFIRMATION_RECEIVED: (Application.RecruitmentStage.JOINING_STATUS, Application.RecruitmentSubStatus.JOINING_DATE_CONFIRMED),
+    Application.ApplicationStage.JOINED: (Application.RecruitmentStage.JOINING_STATUS, Application.RecruitmentSubStatus.JOINED),
+    Application.ApplicationStage.DROPOUT: (Application.RecruitmentStage.JOINING_STATUS, Application.RecruitmentSubStatus.BACKED_OUT),
+    Application.ApplicationStage.RESIGNED: (Application.RecruitmentStage.POST_JOINING, Application.RecruitmentSubStatus.REPLACEMENT_REQUIRED),
+    Application.ApplicationStage.RELIEVED: (Application.RecruitmentStage.POST_JOINING, Application.RecruitmentSubStatus.SUCCESSFULLY_CLOSED),
+}
+
+
+class ApplicationStatusHistory(BaseAppModel):
+    """
+    Append-only log of every standardized stage / sub-status change on an
+    application. Records are never overwritten.
+    """
+    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name='status_history')
+    previous_stage = models.CharField(max_length=40, choices=Application.RecruitmentStage.choices, blank=True, default='')
+    previous_sub_status = models.CharField(max_length=40, choices=Application.RecruitmentSubStatus.choices, blank=True, default='')
+    new_stage = models.CharField(max_length=40, choices=Application.RecruitmentStage.choices)
+    new_sub_status = models.CharField(max_length=40, choices=Application.RecruitmentSubStatus.choices, blank=True, default='')
+    remarks = models.TextField(blank=True, default='')
+    follow_up_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _('application status history')
+        verbose_name_plural = _('application status histories')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.application} -> {self.new_stage}"
+
+
+class InterviewRound(BaseAppModel):
+    """
+    Dynamic interview round for an application (R1, R2, HR, Final, ...).
+    Rounds are stored as rows rather than hardcoded fields.
+    """
+    class InterviewMode(models.TextChoices):
+        IN_PERSON = "IN_PERSON", _("In-person")
+        VIDEO = "VIDEO", _("Video")
+        PHONE = "PHONE", _("Phone")
+
+    class RoundStatus(models.TextChoices):
+        SCHEDULED = "SCHEDULED", _("Scheduled")
+        RESCHEDULED = "RESCHEDULED", _("Rescheduled")
+        COMPLETED = "COMPLETED", _("Completed")
+        FEEDBACK_PENDING = "FEEDBACK_PENDING", _("Feedback Pending")
+        SELECTED = "SELECTED", _("Selected")
+        REJECTED = "REJECTED", _("Rejected")
+        CANDIDATE_NO_SHOW = "CANDIDATE_NO_SHOW", _("Candidate No Show")
+        INTERVIEW_CANCELLED = "INTERVIEW_CANCELLED", _("Interview Cancelled")
+
+    class RoundResult(models.TextChoices):
+        PENDING = "PENDING", _("Pending")
+        SELECTED = "SELECTED", _("Selected")
+        REJECTED = "REJECTED", _("Rejected")
+        ON_HOLD = "ON_HOLD", _("On Hold")
+
+    application = models.ForeignKey(
+        Application, on_delete=models.CASCADE, related_name='interview_rounds'
+    )
+    round_name = models.CharField(max_length=100, help_text="e.g. R1, R2, R3, HR, Final Round")
+    interview_type = models.CharField(max_length=100, blank=True, default='', help_text="e.g. Technical, HR, Managerial")
+    interview_date = models.DateField(null=True, blank=True)
+    interview_time = models.TimeField(null=True, blank=True)
+    mode = models.CharField(max_length=20, choices=InterviewMode.choices, default=InterviewMode.IN_PERSON)
+    interviewer_name = models.CharField(max_length=255, blank=True, default='')
+    status = models.CharField(max_length=30, choices=RoundStatus.choices, default=RoundStatus.SCHEDULED)
+    feedback = models.TextField(blank=True, default='')
+    result = models.CharField(max_length=20, choices=RoundResult.choices, default=RoundResult.PENDING)
+
+    class Meta:
+        verbose_name = _('interview round')
+        verbose_name_plural = _('interview rounds')
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.round_name} - {self.application}"

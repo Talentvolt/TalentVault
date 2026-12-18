@@ -982,6 +982,9 @@ body.candidate-saas-body {
         <button class="nav-link" id="tab-activity-btn" data-bs-toggle="tab" data-bs-target="#tab-activity" type="button" role="tab" aria-selected="false">Activity</button>
     </li>
     <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-recruitment-btn" data-bs-toggle="tab" data-bs-target="#tab-recruitment" type="button" role="tab" aria-selected="false">Recruitment</button>
+    </li>
+    <li class="nav-item" role="presentation">
         <button class="nav-link" id="tab-notes-btn" data-bs-toggle="tab" data-bs-target="#tab-notes" type="button" role="tab" aria-selected="false">Notes</button>
     </li>
 </ul>
@@ -1650,6 +1653,223 @@ body.candidate-saas-body {
             {% endfor %}
         </div>
         {% endif %}
+    </div>
+
+    <!-- 6b. RECRUITMENT JOURNEY TAB -->
+    <div class="tab-pane fade" id="tab-recruitment" role="tabpanel">
+        {% for app in candidate.job_applications.all %}
+        <div class="saas-card journey-card" data-app-id="{{ app.id }}" data-stage="{{ app.recruitment_stage }}" data-sub-status="{{ app.sub_status }}"
+            data-update-url="{% url 'application-update-status' app.id %}"
+            data-interview-url="{% url 'application-interview-round' app.id %}">
+            <div class="saas-card-header flex-wrap gap-2">
+                <h5 class="saas-card-title"><i class="bi bi-signpost-split text-primary"></i> {{ app.job.title }}</h5>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    {% if app.is_follow_up_due %}
+                    <span class="badge rounded-pill d-inline-flex align-items-center gap-1" style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;font-size:0.72rem;">
+                        <i class="bi bi-alarm"></i> Follow-up Due
+                    </span>
+                    {% endif %}
+                    <span class="badge bg-primary-subtle text-primary">{{ app.get_recruitment_stage_display }}</span>
+                    {% if app.sub_status %}<span class="badge bg-secondary-subtle text-secondary">{{ app.get_sub_status_display }}</span>{% endif %}
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <!-- Left: Stage / Sub-status / reason / follow-up / offer -->
+                <div class="col-lg-7">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark">Recruitment Stage</label>
+                            <select class="form-select form-select-sm journey-stage" data-app-id="{{ app.id }}">
+                                {% for sv, sl in recruitment_stage_choices %}
+                                <option value="{{ sv }}" {% if app.recruitment_stage == sv %}selected{% endif %}>{{ sl }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark">Sub-Status</label>
+                            <select class="form-select form-select-sm journey-substatus" data-app-id="{{ app.id }}" data-current="{{ app.sub_status }}"></select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark">Follow-up Date</label>
+                            <input type="date" class="form-control form-control-sm journey-followup" value="{{ app.follow_up_date|date:'Y-m-d' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark">Reason</label>
+                            <input type="text" class="form-control form-control-sm journey-reason" placeholder="Rejection / On Hold / Backout reason" value="{{ app.reason|default:'' }}">
+                        </div>
+                    </div>
+
+                    <!-- Offer & Joining fields -->
+                    <div class="journey-offer-fields mt-3" style="display:none;">
+                        <div class="text-secondary fw-bold small mb-2"><i class="bi bi-cash-coin me-1"></i>Offer &amp; Joining Details</div>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-dark">Offered CTC</label>
+                                <input type="number" step="0.01" class="form-control form-control-sm journey-offered-ctc" placeholder="LPA" value="{{ app.offered_ctc|default:'' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-dark">Offer Release Date</label>
+                                <input type="date" class="form-control form-control-sm journey-offer-release" value="{{ app.offer_release_date|date:'Y-m-d' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-dark">Expected Joining</label>
+                                <input type="date" class="form-control form-control-sm journey-expected-joining" value="{{ app.expected_joining_date|date:'Y-m-d' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-dark">Actual Joining</label>
+                                <input type="date" class="form-control form-control-sm journey-actual-joining" value="{{ app.actual_joining_date|date:'Y-m-d' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-dark">Replacement Expiry</label>
+                                <input type="date" class="form-control form-control-sm journey-replacement-expiry" value="{{ app.replacement_expiry_date|date:'Y-m-d' }}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-primary btn-sm px-3 journey-save" style="border-radius:8px;">
+                            <i class="bi bi-check2 me-1"></i> Save Status
+                        </button>
+                        <span class="journey-status text-secondary small"></span>
+                    </div>
+                </div>
+
+                <!-- Right: Interview Rounds -->
+                <div class="col-lg-5">
+                    <div class="border rounded-3 p-3 h-100" style="border-color: #e2e8f0 !important; background:#f8fafc;">
+                        <div class="fw-bold text-dark small mb-2"><i class="bi bi-calendar2-week me-1 text-primary"></i>Interview Rounds</div>
+                        <div class="journey-rounds d-flex flex-column gap-2 mb-3">
+                            {% for round in app.interview_rounds.all %}
+                            <div class="bg-white border rounded-3 p-2 d-flex justify-content-between align-items-center" style="border-color:#e2e8f0 !important;">
+                                <div>
+                                    <div class="fw-semibold text-dark" style="font-size:0.82rem;">{{ round.round_name }} <span class="text-muted fw-normal">· {{ round.interview_type|default:"General" }}</span></div>
+                                    <div class="text-secondary" style="font-size:0.72rem;">
+                                        {% if round.interview_date %}{{ round.interview_date|date:"d M Y" }}{% endif %}{% if round.interview_time %} · {{ round.interview_time|time:"H:i" }}{% endif %} · {{ round.get_mode_display }}
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="badge bg-secondary-subtle text-secondary" style="font-size:0.68rem;">{{ round.get_status_display }}</span>
+                                    <button type="button" class="btn btn-sm btn-link text-primary p-0 journey-round-edit"
+                                        data-round-id="{{ round.id }}"
+                                        data-round-name="{{ round.round_name }}"
+                                        data-interview-type="{{ round.interview_type }}"
+                                        data-interview-date="{{ round.interview_date|date:'Y-m-d' }}"
+                                        data-interview-time="{{ round.interview_time|time:'H:i' }}"
+                                        data-mode="{{ round.mode }}"
+                                        data-interviewer-name="{{ round.interviewer_name }}"
+                                        data-status="{{ round.status }}"
+                                        data-feedback="{{ round.feedback }}"
+                                        data-result="{{ round.result }}">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            {% empty %}
+                            <div class="text-secondary small text-center py-2">No interview rounds yet.</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="bg-white border rounded-3 p-2" style="border-color:#e2e8f0 !important;">
+                            <input type="hidden" class="journey-round-id">
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Round</label>
+                                    <input type="text" class="form-control form-control-sm journey-round-name" placeholder="R1 / HR / Final">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Type</label>
+                                    <input type="text" class="form-control form-control-sm journey-interview-type" placeholder="Technical / HR">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Date</label>
+                                    <input type="date" class="form-control form-control-sm journey-interview-date">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Time</label>
+                                    <input type="time" class="form-control form-control-sm journey-interview-time">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Mode</label>
+                                    <select class="form-select form-select-sm journey-round-mode">
+                                        <option value="IN_PERSON">In-person</option>
+                                        <option value="VIDEO">Video</option>
+                                        <option value="PHONE">Phone</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Interviewer</label>
+                                    <input type="text" class="form-control form-control-sm journey-interviewer-name" placeholder="Name">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Status</label>
+                                    <select class="form-select form-select-sm journey-round-status">
+                                        <option value="SCHEDULED">Scheduled</option>
+                                        <option value="RESCHEDULED">Rescheduled</option>
+                                        <option value="COMPLETED">Completed</option>
+                                        <option value="FEEDBACK_PENDING">Feedback Pending</option>
+                                        <option value="SELECTED">Selected</option>
+                                        <option value="REJECTED">Rejected</option>
+                                        <option value="CANDIDATE_NO_SHOW">Candidate No Show</option>
+                                        <option value="INTERVIEW_CANCELLED">Interview Cancelled</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Result</label>
+                                    <select class="form-select form-select-sm journey-round-result">
+                                        <option value="PENDING">Pending</option>
+                                        <option value="SELECTED">Selected</option>
+                                        <option value="REJECTED">Rejected</option>
+                                        <option value="ON_HOLD">On Hold</option>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label x-small fw-bold text-dark mb-0">Feedback</label>
+                                    <textarea class="form-control form-control-sm journey-round-feedback" rows="2" placeholder="Feedback..."></textarea>
+                                </div>
+                                <div class="col-12">
+                                    <button type="button" class="btn btn-sm btn-outline-primary w-100 journey-round-save">
+                                        <i class="bi bi-plus-lg me-1"></i> Add / Update Round
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Status History Timeline -->
+            <div class="mt-4">
+                <h6 class="fw-bold text-dark small mb-3"><i class="bi bi-clock-history me-1 text-primary"></i>Status History</h6>
+                <div class="position-relative ps-4" style="border-left:2px solid #e2e8f0; margin-left:6px;">
+                    {% for entry in app.status_history.all %}
+                    <div class="position-relative pb-3">
+                        <span class="position-absolute" style="left:-28px; top:2px; width:14px; height:14px; border-radius:50%; background:#fff; border:3px solid #2563eb;"></span>
+                        <div class="fw-semibold text-dark" style="font-size:0.82rem;">
+                            {% if entry.previous_stage %}{{ entry.get_previous_stage_display }}{% else %}—{% endif %}
+                            <i class="bi bi-arrow-right text-muted mx-1"></i>
+                            {{ entry.get_new_stage_display }}
+                            {% if entry.new_sub_status %}<span class="badge bg-light text-secondary ms-1" style="font-size:0.68rem;">{{ entry.get_new_sub_status_display }}</span>{% endif %}
+                        </div>
+                        {% if entry.remarks %}<div class="text-secondary mt-1" style="font-size:0.78rem;">{{ entry.remarks }}</div>{% endif %}
+                        <div class="text-muted d-flex flex-wrap gap-2 mt-1" style="font-size:0.72rem;">
+                            <span><i class="bi bi-person me-1"></i>{{ entry.updated_by.get_full_name|default:entry.updated_by.email|default:"System" }}</span>
+                            {% if entry.follow_up_date %}<span><i class="bi bi-calendar me-1"></i>Follow-up: {{ entry.follow_up_date|date:"d M Y" }}</span>{% endif %}
+                            <span><i class="bi bi-clock me-1"></i>{{ entry.created_at|date:"d M Y H:i" }}</span>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="text-secondary small py-2">No status changes recorded yet.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="saas-card text-center py-5">
+            <i class="bi bi-kanban fs-1 d-block mb-3 text-secondary opacity-50"></i>
+            <p class="text-secondary small mb-0">No job applications for this candidate yet.</p>
+        </div>
+        {% endfor %}
     </div>
 
     <!-- 7. NOTES TAB -->
@@ -2366,6 +2586,179 @@ function sendCandidateInvitation(candidateId) {
         }
     });
 }
+
+// ==========================================================================
+// RECRUITMENT JOURNEY (Phase 1 & 2): stage/sub-status, interview rounds,
+// status history.
+// ==========================================================================
+(function () {
+    var SUB_STATUS_BY_STAGE = {{ recruitment_sub_status_by_stage_json|safe }};
+    var SUB_STATUS_LABELS = {{ recruitment_sub_status_labels_json|safe }};
+    var OFFER_STAGES = ['OFFER_JOINING', 'JOINING_STATUS', 'POST_JOINING'];
+    var REASON_SUB_STATUSES = ['CLIENT_REJECTED', 'INTERVIEW_REJECTED', 'FINAL_REJECTED', 'INTERNAL_ON_HOLD', 'CLIENT_ON_HOLD', 'FINAL_ON_HOLD', 'BACKED_OUT'];
+    var FOLLOW_UP_SUB_STATUSES = ['INTERNAL_ON_HOLD', 'CLIENT_ON_HOLD', 'FINAL_ON_HOLD', 'AWAITING_FEEDBACK', 'CLIENT_FEEDBACK_PENDING'];
+    var CSRF = '{{ csrf_token }}';
+
+    function labelFor(value) {
+        return SUB_STATUS_LABELS[value] || (value || '').replace(/_/g, ' ');
+    }
+
+    function populateSubStatus(card) {
+        var select = card.querySelector('.journey-substatus');
+        if (!select) return;
+        var stage = card.querySelector('.journey-stage').value;
+        var allowed = SUB_STATUS_BY_STAGE[stage] || [];
+        var current = select.getAttribute('data-current') || '';
+        var html = '<option value="">-- Select Sub-Status --</option>';
+        allowed.forEach(function (val) {
+            var sel = (val === current) ? ' selected' : '';
+            html += '<option value="' + val + '"' + sel + '>' + labelFor(val) + '</option>';
+        });
+        select.innerHTML = html;
+    }
+
+    function applyVisibility(card) {
+        var stage = card.querySelector('.journey-stage').value;
+        var subStatus = card.querySelector('.journey-substatus').value;
+        var offerFields = card.querySelector('.journey-offer-fields');
+        if (offerFields) {
+            offerFields.style.display = OFFER_STAGES.indexOf(stage) !== -1 ? '' : 'none';
+        }
+        var reasonInput = card.querySelector('.journey-reason');
+        if (reasonInput) {
+            var needed = REASON_SUB_STATUSES.indexOf(subStatus) !== -1;
+            reasonInput.classList.toggle('border-danger', needed);
+            reasonInput.required = needed;
+        }
+        var followUpInput = card.querySelector('.journey-followup');
+        if (followUpInput) {
+            var fup = FOLLOW_UP_SUB_STATUSES.indexOf(subStatus) !== -1;
+            followUpInput.classList.toggle('border-warning', fup);
+        }
+    }
+
+    function csrfHeaders() {
+        return {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': CSRF
+        };
+    }
+
+    document.querySelectorAll('.journey-card').forEach(function (card) {
+        populateSubStatus(card);
+        applyVisibility(card);
+
+        card.querySelector('.journey-stage').addEventListener('change', function () {
+            var subSelect = card.querySelector('.journey-substatus');
+            subSelect.setAttribute('data-current', '');
+            populateSubStatus(card);
+            applyVisibility(card);
+        });
+
+        card.querySelector('.journey-substatus').addEventListener('change', function () {
+            applyVisibility(card);
+        });
+
+        // Save status (stage + sub-status + reason + follow-up + offer fields)
+        card.querySelector('.journey-save').addEventListener('click', function () {
+            var btn = this;
+            var statusEl = card.querySelector('.journey-status');
+            var payload = {
+                stage: card.querySelector('.journey-stage').value,
+                sub_status: card.querySelector('.journey-substatus').value,
+                reason: card.querySelector('.journey-reason').value || '',
+                follow_up_date: card.querySelector('.journey-followup').value || null,
+                offered_ctc: card.querySelector('.journey-offered-ctc').value || null,
+                offer_release_date: card.querySelector('.journey-offer-release').value || null,
+                expected_joining_date: card.querySelector('.journey-expected-joining').value || null,
+                actual_joining_date: card.querySelector('.journey-actual-joining').value || null,
+                replacement_expiry_date: card.querySelector('.journey-replacement-expiry').value || null
+            };
+            btn.disabled = true;
+            statusEl.textContent = 'Saving...';
+            fetch(card.getAttribute('data-update-url'), {
+                method: 'POST',
+                headers: csrfHeaders(),
+                body: JSON.stringify(payload)
+            })
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error(JSON.stringify(res.data));
+                }
+                var d = res.data;
+                card.setAttribute('data-stage', d.recruitment_stage);
+                card.setAttribute('data-sub-status', d.sub_status || '');
+                card.querySelector('.journey-substatus').setAttribute('data-current', d.sub_status || '');
+                populateSubStatus(card);
+                applyVisibility(card);
+                statusEl.textContent = 'Saved';
+                setTimeout(function () { statusEl.textContent = ''; }, 2000);
+                window.location.reload();
+            })
+            .catch(function (err) {
+                statusEl.textContent = 'Failed to save';
+                btn.disabled = false;
+                if (typeof showToast === 'function') showToast('Failed to update status', 'error');
+            });
+        });
+
+        // Interview round: add / update
+        card.querySelector('.journey-round-save').addEventListener('click', function () {
+            var btn = this;
+            var payload = {
+                interview_round_id: card.querySelector('.journey-round-id').value || null,
+                round_name: card.querySelector('.journey-round-name').value,
+                interview_type: card.querySelector('.journey-interview-type').value || '',
+                interview_date: card.querySelector('.journey-interview-date').value || null,
+                interview_time: card.querySelector('.journey-interview-time').value || null,
+                mode: card.querySelector('.journey-round-mode').value,
+                interviewer_name: card.querySelector('.journey-interviewer-name').value || '',
+                status: card.querySelector('.journey-round-status').value,
+                feedback: card.querySelector('.journey-round-feedback').value || '',
+                result: card.querySelector('.journey-round-result').value
+            };
+            if (!payload.round_name) {
+                if (typeof showToast === 'function') showToast('Round name is required', 'error');
+                return;
+            }
+            btn.disabled = true;
+            fetch(card.getAttribute('data-interview-url'), {
+                method: 'POST',
+                headers: csrfHeaders(),
+                body: JSON.stringify(payload)
+            })
+            .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+            .then(function (res) {
+                if (!res.ok) {
+                    throw new Error(JSON.stringify(res.data));
+                }
+                window.location.reload();
+            })
+            .catch(function () {
+                btn.disabled = false;
+                if (typeof showToast === 'function') showToast('Failed to save interview round', 'error');
+            });
+        });
+
+        // Interview round: load into the form for editing
+        card.querySelectorAll('.journey-round-edit').forEach(function (editBtn) {
+            editBtn.addEventListener('click', function () {
+                card.querySelector('.journey-round-id').value = editBtn.getAttribute('data-round-id');
+                card.querySelector('.journey-round-name').value = editBtn.getAttribute('data-round-name');
+                card.querySelector('.journey-interview-type').value = editBtn.getAttribute('data-interview-type') || '';
+                card.querySelector('.journey-interview-date').value = editBtn.getAttribute('data-interview-date') || '';
+                card.querySelector('.journey-interview-time').value = editBtn.getAttribute('data-interview-time') || '';
+                card.querySelector('.journey-round-mode').value = editBtn.getAttribute('data-mode') || 'IN_PERSON';
+                card.querySelector('.journey-interviewer-name').value = editBtn.getAttribute('data-interviewer-name') || '';
+                card.querySelector('.journey-round-status').value = editBtn.getAttribute('data-status') || 'SCHEDULED';
+                card.querySelector('.journey-round-feedback').value = editBtn.getAttribute('data-feedback') || '';
+                card.querySelector('.journey-round-result').value = editBtn.getAttribute('data-result') || 'PENDING';
+                card.querySelector('.journey-round-save').innerHTML = '<i class="bi bi-check2 me-1"></i> Update Round';
+            });
+        });
+    });
+})();
 </script>
 {% include "includes/upload_cv_modal.html" %}
 {% endblock content %}

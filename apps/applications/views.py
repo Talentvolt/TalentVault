@@ -3,11 +3,14 @@ from rest_framework import viewsets, permissions, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
-from apps.applications.models import Application
+from django.shortcuts import get_object_or_404
+from apps.applications.models import Application, ApplicationStatusHistory, InterviewRound
 from .serializers import (
     ApplicationSerializer, 
     ApplicationApplySerializer, 
-    ApplicationTransitionSerializer
+    ApplicationTransitionSerializer,
+    ApplicationStatusUpdateSerializer,
+    InterviewRoundSerializer,
 )
 from services.application_service import ApplicationService
 from permissions.roles import IsRecruiter, IsCandidate
@@ -33,7 +36,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action == 'apply':
             permission_classes = [IsCandidate]
-        elif self.action in ['transition_stage', 'shortlist', 'reject']:
+        elif self.action in ['transition_stage', 'shortlist', 'reject', 'update_status', 'interview_round']:
             permission_classes = [IsRecruiter]
         else:
             permission_classes = [permissions.IsAuthenticated]
@@ -105,3 +108,74 @@ class ApplicationViewSet(viewsets.ModelViewSet):
         application.rejection_reason = notes
         application.save()
         return Response({'status': 'Candidate rejected'})
+
+    @action(detail=True, methods=['post'], serializer_class=ApplicationStatusUpdateSerializer)
+    def update_status(self, request, pk=None):
+        """
+        Update the standardized recruitment stage / sub-status and tracking
+        fields on an application, logging an ApplicationStatusHistory record.
+        """
+        application = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        previous_stage = application.recruitment_stage
+        previous_sub_status = application.sub_status
+
+        if 'stage' in data:
+            application.recruitment_stage = data['stage']
+        if 'sub_status' in data:
+            application.sub_status = data['sub_status']
+        if 'reason' in data:
+            application.reason = data['reason']
+        if 'follow_up_date' in data:
+            application.follow_up_date = data['follow_up_date']
+
+        for field in (
+            'offered_ctc', 'offer_release_date', 'expected_joining_date',
+            'actual_joining_date', 'replacement_expiry_date',
+        ):
+            if field in data:
+                setattr(application, field, data[field])
+
+        application.save()
+
+        ApplicationStatusHistory.objects.create(
+            application=application,
+            previous_stage=previous_stage,
+            previous_sub_status=previous_sub_status,
+            new_stage=application.recruitment_stage,
+            new_sub_status=application.sub_status,
+            remarks=data.get('remarks', ''),
+            follow_up_date=application.follow_up_date,
+            created_by=request.user,
+            updated_by=request.user,
+        )
+
+        return Response(ApplicationSerializer(application).data)
+
+    @action(detail=True, methods=['post'], serializer_class=InterviewRoundSerializer)
+    def interview_round(self, request, pk=None):
+        """Add a new interview round, or update an existing one for an application."""
+        application = self.get_object()
+        interview_round_id = request.data.get('interview_round_id')
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if interview_round_id:
+            interview_round = get_object_or_404(
+                InterviewRound.objects.filter(application=application),
+                id=interview_round_id,
+            )
+            for field, value in data.items():
+                setattr(interview_round, field, value)
+            interview_round.save()
+            response_status = status.HTTP_200_OK
+        else:
+            interview_round = InterviewRound.objects.create(application=application, **data)
+            response_status = status.HTTP_201_CREATED
+
+        return Response(InterviewRoundSerializer(interview_round).data, status=response_status)

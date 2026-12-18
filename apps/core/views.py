@@ -4316,10 +4316,17 @@ class CandidateDetailView(RecruiterRequiredMixin, DetailView):
         return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self):
+        from apps.applications.models import Application
         return get_tenant_candidates_qs(self.request.user).select_related(
             'user', 'uploaded_by', 'created_by', 'edited_by'
         ).prefetch_related(
-            'skills', 'experiences', 'educations', 'projects', 'certifications', 'candidate_tags'
+            'skills', 'experiences', 'educations', 'projects', 'certifications', 'candidate_tags',
+            Prefetch(
+                'job_applications',
+                queryset=Application.objects.select_related('job', 'recruiter').prefetch_related(
+                    'status_history', 'interview_rounds'
+                ),
+            ),
         )
 
     def get_context_data(self, **kwargs):
@@ -4334,6 +4341,16 @@ class CandidateDetailView(RecruiterRequiredMixin, DetailView):
         context['can_delete_candidate'] = is_admin_user(self.request.user)
         context['active_jobs'] = get_tenant_jobs_qs(self.request.user).filter(status='ACTIVE')
         context['stage_choices'] = Application.ApplicationStage.choices
+        context['recruitment_stage_choices'] = Application.RecruitmentStage.choices
+        context['recruitment_sub_status_choices'] = Application.RecruitmentSubStatus.choices
+        context['recruitment_sub_status_by_stage_json'] = json.dumps({
+            stage: [sub for sub in subs]
+            for stage, subs in Application.RECRUITMENT_SUB_STATUS_BY_STAGE.items()
+        })
+        context['recruitment_sub_status_labels_json'] = json.dumps({
+            value: str(label)
+            for value, label in Application.RecruitmentSubStatus.choices
+        })
         
         job_id = self.request.GET.get('job_id')
         selected_job = None
@@ -5633,7 +5650,7 @@ class ATSPipelineView(RecruiterRequiredMixin, TemplateView):
         context['all_jobs'] = tenant_jobs.filter(status='ACTIVE')
         
         if job:
-            apps = Application.objects.filter(job=job, in_pipeline=True).select_related('candidate__user')
+            apps = Application.objects.filter(job=job, in_pipeline=True).select_related('candidate__user').prefetch_related('status_history')
             
             pipeline_columns = [
                 {
@@ -5702,6 +5719,112 @@ class ATSPipelineView(RecruiterRequiredMixin, TemplateView):
                 })
             context['pipeline'] = pipeline_data
         return context
+
+
+class RecruitmentReportsView(RecruiterRequiredMixin, TemplateView):
+    """
+    Recruitment Reports: client-wise tracker, recruiter performance and the
+    overall 9-stage pipeline funnel. All counts are derived from Application
+    rows (not unique candidates).
+    """
+    template_name = 'recruitment_reports.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+
+        apps = list(
+            get_tenant_applications_qs(user)
+            .select_related('job__client', 'job__company', 'recruiter')
+            .prefetch_related('status_history')
+        )
+
+        ST = Application.RecruitmentStage
+        SUB = Application.RecruitmentSubStatus
+
+        def stage_of(app):
+            return app.recruitment_stage or ST.SOURCED
+
+        # ---- Client-wise Recruitment Tracker ----
+        client_rows = {}
+        for app in apps:
+            name = None
+            if app.job and app.job.client and getattr(app.job.client, 'company_name', '').strip():
+                name = app.job.client.company_name.strip()
+            elif app.job and app.job.company and app.job.company.name.strip():
+                name = app.job.company.name.strip()
+            else:
+                name = 'Unassigned'
+
+            row = client_rows.setdefault(name, {
+                'name': name,
+                'shared': 0, 'shortlisted': 0, 'interview': 0,
+                'selected': 0, 'joined': 0, 'follow_up_due': 0, 'total': 0,
+            })
+            row['total'] += 1
+            st = stage_of(app)
+            if st == ST.SHARED_WITH_CLIENT:
+                row['shared'] += 1
+                if app.sub_status == SUB.AWAITING_FEEDBACK and app.is_follow_up_due():
+                    row['follow_up_due'] += 1
+            elif st == ST.CLIENT_SCREENING:
+                row['shortlisted'] += 1
+            elif st == ST.INTERVIEW_PROCESS:
+                row['interview'] += 1
+            elif st == ST.FINAL_DECISION:
+                row['selected'] += 1
+            if st == ST.JOINING_STATUS and app.sub_status == SUB.JOINED:
+                row['joined'] += 1
+
+        client_rows = sorted(client_rows.values(), key=lambda r: (-r['total'], r['name'].lower()))
+
+        # ---- Recruiter Performance ----
+        recruiter_rows = {}
+        for app in apps:
+            recruiter = app.recruiter
+            if recruiter is None:
+                key = 'unassigned'
+                name = 'Unassigned'
+            else:
+                key = str(recruiter.id)
+                name = (recruiter.get_full_name() or '').strip() or recruiter.email or 'Unknown'
+
+            row = recruiter_rows.setdefault(key, {
+                'id': key, 'name': name,
+                'sourced': 0, 'shared': 0, 'selected': 0, 'joined': 0, 'total': 0,
+            })
+            row['total'] += 1
+            st = stage_of(app)
+            if st == ST.SOURCED:
+                row['sourced'] += 1
+            elif st == ST.SHARED_WITH_CLIENT:
+                row['shared'] += 1
+            elif st == ST.FINAL_DECISION:
+                row['selected'] += 1
+            if st == ST.JOINING_STATUS and app.sub_status == SUB.JOINED:
+                row['joined'] += 1
+
+        recruiter_rows = sorted(recruiter_rows.values(), key=lambda r: (-r['total'], r['name'].lower()))
+
+        # ---- Overall Pipeline Funnel ----
+        stage_labels = dict(ST.choices)
+        funnel = []
+        total = len(apps)
+        for stage in ST:
+            count = sum(1 for a in apps if stage_of(a) == stage.value)
+            funnel.append({
+                'stage': stage.value,
+                'label': stage_labels[stage.value],
+                'count': count,
+                'pct': round((count / total) * 100) if total else 0,
+            })
+
+        context['client_rows'] = client_rows
+        context['recruiter_rows'] = recruiter_rows
+        context['funnel'] = funnel
+        context['total_applications'] = total
+        return context
+
 
 class InterviewsView(LoginRequiredMixin, ListView):
     model = Interview
