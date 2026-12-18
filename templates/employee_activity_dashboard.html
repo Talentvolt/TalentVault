@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}Employee Activity | TalentVault{% endblock %}
+
+{% block extra_css %}
+<style>
+    .ea-card {
+        border-radius: 16px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.03);
+    }
+    .ea-card-header {
+        border-bottom: 1px solid #e2e8f0;
+        padding: 1.1rem 1.35rem;
+    }
+    .ea-table th {
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: #64748b;
+        font-weight: 700;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .ea-table td {
+        font-size: 0.86rem;
+        color: #0f172a;
+        vertical-align: middle;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .ea-table tr:last-child td {
+        border-bottom: none;
+    }
+    .ea-count-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.9rem;
+        padding: 0.22rem 0.55rem;
+        font-weight: 700;
+        font-size: 0.76rem;
+        border-radius: 999px;
+        background-color: #eff6ff;
+        color: #2563eb;
+    }
+    .ea-count-pill.zero {
+        background-color: #f1f5f9;
+        color: #94a3b8;
+    }
+    .ea-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background-color: #dbeafe;
+        color: #2563eb;
+        font-weight: 700;
+        font-size: 0.72rem;
+        flex-shrink: 0;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start align-items-md-center flex-column flex-md-row gap-3 mb-4 fade-in">
+    <div>
+        <h3 class="fw-bold m-0" style="font-family: 'Outfit', sans-serif;">
+            <i class="bi bi-person-lines-fill me-2 text-primary"></i>Employee Activity
+        </h3>
+        <p class="text-secondary small mb-0 mt-1">Track every stage action performed by each employee.</p>
+    </div>
+
+    <form method="GET" action="{% url 'frontend:employee_activity_dashboard' %}" class="d-flex flex-wrap align-items-center gap-2">
+        <select name="range" class="form-select form-select-sm fw-medium" style="width: auto;" onchange="this.form.submit()" aria-label="Date range">
+            <option value="all" {% if range_filter == 'all' %}selected{% endif %}>All Time</option>
+            <option value="today" {% if range_filter == 'today' %}selected{% endif %}>Today</option>
+            <option value="7d" {% if range_filter == '7d' %}selected{% endif %}>Last 7 Days</option>
+            <option value="30d" {% if range_filter == '30d' %}selected{% endif %}>Last 30 Days</option>
+        </select>
+        <select name="employee" class="form-select form-select-sm fw-medium" style="width: auto;" onchange="this.form.submit()" aria-label="Employee filter">
+            <option value="">All Employees</option>
+            {% for e in employee_options %}
+            <option value="{{ e.id }}" {% if emp_filter == e.id %}selected{% endif %}>{{ e.name }}</option>
+            {% endfor %}
+        </select>
+        {% if range_filter != 'all' or emp_filter %}<a href="{% url 'frontend:employee_activity_dashboard' %}" class="btn btn-sm btn-outline-secondary fw-semibold">Clear</a>{% endif %}
+    </form>
+</div>
+
+<!-- Top Summary Table -->
+<div class="card ea-card mb-4 fade-in">
+    <div class="ea-card-header d-flex align-items-center justify-content-between">
+        <h6 class="fw-bold m-0 text-dark"><i class="bi bi-people me-2 text-primary"></i>Employee Summary</h6>
+        <span class="text-secondary small m-0">Click an employee to view their activity log below</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table ea-table align-middle mb-0" style="min-width: 1000px;">
+            <thead>
+                <tr>
+                    <th class="text-start ps-4">Employee Name</th>
+                    <th class="text-center">CVs Added</th>
+                    <th class="text-center">Shared with Client</th>
+                    <th class="text-center">Shortlisted</th>
+                    <th class="text-center">Interview Scheduled</th>
+                    <th class="text-center">Selected</th>
+                    <th class="text-center">Joined</th>
+                    <th class="text-center pe-4">Rejected / Hold</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in summary_rows %}
+                <tr>
+                    <td class="ps-4">
+                        <a href="{% url 'frontend:employee_activity_dashboard' %}?employee={{ row.id }}&range={{ range_filter }}#activity-log" class="text-decoration-none d-inline-flex align-items-center gap-2">
+                            <span class="ea-avatar">{{ row.name|slice:":1"|upper }}</span>
+                            <span class="fw-semibold text-dark">{{ row.name }}</span>
+                        </a>
+                    </td>
+                    <td class="text-center"><span class="ea-count-pill {% if not row.cvs_added %}zero{% endif %}">{{ row.cvs_added }}</span></td>
+                    <td class="text-center"><span class="ea-count-pill {% if not row.shared %}zero{% endif %}">{{ row.shared }}</span></td>
+                    <td class="text-center"><span class="ea-count-pill {% if not row.shortlisted %}zero{% endif %}">{{ row.shortlisted }}</span></td>
+                    <td class="text-center"><span class="ea-count-pill {% if not row.interview_scheduled %}zero{% endif %}">{{ row.interview_scheduled }}</span></td>
+                    <td class="text-center"><span class="ea-count-pill {% if not row.selected %}zero{% endif %}">{{ row.selected }}</span></td>
+                    <td class="text-center"><span class="ea-count-pill {% if not row.joined %}zero{% endif %}">{{ row.joined }}</span></td>
+                    <td class="text-center pe-4"><span class="ea-count-pill {% if not row.rejected_hold %}zero{% endif %}">{{ row.rejected_hold }}</span></td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center py-5 text-secondary">
+                        <i class="bi bi-people fs-1 d-block mb-3 opacity-50"></i>
+                        No employees found.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Drill-Down Activity Log -->
+<div class="card ea-card fade-in" id="activity-log">
+    <div class="ea-card-header d-flex align-items-center justify-content-between">
+        <h6 class="fw-bold m-0 text-dark"><i class="bi bi-list-check me-2 text-primary"></i>Activity Log</h6>
+        <span class="text-secondary small m-0">{{ activity_log|length }} action{{ activity_log|length|pluralize }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table ea-table align-middle mb-0" style="min-width: 1040px;">
+            <thead>
+                <tr>
+                    <th class="text-start ps-4">Employee</th>
+                    <th class="text-start">Candidate</th>
+                    <th class="text-start">Client &amp; Job</th>
+                    <th class="text-start">Action / Transition</th>
+                    <th class="text-start">Reason / Remarks</th>
+                    <th class="text-end pe-4">Date &amp; Time</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in activity_log %}
+                <tr>
+                    <td class="ps-4 fw-semibold">{{ row.employee_name }}</td>
+                    <td>
+                        <a href="{% url 'frontend:candidate_detail' row.candidate_id %}" class="text-decoration-none text-dark fw-semibold">{{ row.candidate_name }}</a>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ row.client_name }}</div>
+                        <div class="text-secondary" style="font-size:0.74rem;">{{ row.job_title }}</div>
+                    </td>
+                    <td style="font-size:0.8rem;">{{ row.action }}</td>
+                    <td>
+                        {% if row.reason %}<span style="font-size:0.8rem; color:#991b1b;">{{ row.reason }}</span>{% else %}<span class="text-secondary small">—</span>{% endif %}
+                    </td>
+                    <td class="text-end pe-4 text-secondary">{{ row.created_at|date:"d M Y H:i" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center py-5 text-secondary">
+                        <i class="bi bi-inbox fs-1 d-block mb-3 opacity-50"></i>
+                        No activity recorded for the selected filters.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

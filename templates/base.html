@@ -175,6 +175,10 @@
                     <i class="bi bi-bar-chart-steps"></i>
                     <span>Recruitment Reports</span>
                 </a>
+                <a href="{% url 'frontend:employee_activity_dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'employee_activity_dashboard' %}active{% endif %}">
+                    <i class="bi bi-person-lines-fill"></i>
+                    <span>Employee Activity</span>
+                </a>
 
                 <div class="sidebar-section-label mt-3">SETTINGS</div>
                 <a href="/admin/accounts/user/" class="sidebar-link">
@@ -250,6 +254,10 @@
                 <a href="{% url 'frontend:recruitment_reports' %}" class="sidebar-link {% if request.resolver_match.url_name == 'recruitment_reports' %}active{% endif %}">
                     <i class="bi bi-bar-chart-steps"></i>
                     <span>Recruitment Reports</span>
+                </a>
+                <a href="{% url 'frontend:employee_activity_dashboard' %}" class="sidebar-link {% if request.resolver_match.url_name == 'employee_activity_dashboard' %}active{% endif %}">
+                    <i class="bi bi-person-lines-fill"></i>
+                    <span>Employee Activity</span>
                 </a>
 
                 <div class="sidebar-section-label mt-3">SETTINGS</div>

@@ -452,6 +452,17 @@ class ApplicationStatusHistory(BaseAppModel):
     def __str__(self):
         return f"{self.application} -> {self.new_stage}"
 
+    @property
+    def actor_name(self):
+        """Full name / email fallback for the user who performed this action."""
+        actor = self.updated_by or self.created_by
+        if actor is None:
+            return 'System'
+        full = (actor.get_full_name() or '').strip()
+        if full:
+            return full
+        return actor.email or actor.username or 'Unknown'
+
 
 class InterviewRound(BaseAppModel):
     """

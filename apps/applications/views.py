@@ -176,10 +176,16 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             )
             for field, value in data.items():
                 setattr(interview_round, field, value)
+            interview_round.updated_by = request.user
             interview_round.save()
             response_status = status.HTTP_200_OK
         else:
-            interview_round = InterviewRound.objects.create(application=application, **data)
+            interview_round = InterviewRound.objects.create(
+                application=application,
+                created_by=request.user,
+                updated_by=request.user,
+                **data,
+            )
             response_status = status.HTTP_201_CREATED
 
         return Response(InterviewRoundSerializer(interview_round).data, status=response_status)

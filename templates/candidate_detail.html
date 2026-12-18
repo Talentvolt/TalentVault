@@ -1845,17 +1845,19 @@ body.candidate-saas-body {
                     {% for entry in app.status_history.all %}
                     <div class="position-relative pb-3">
                         <span class="position-absolute" style="left:-28px; top:2px; width:14px; height:14px; border-radius:50%; background:#fff; border:3px solid #2563eb;"></span>
-                        <div class="fw-semibold text-dark" style="font-size:0.82rem;">
-                            {% if entry.previous_stage %}{{ entry.get_previous_stage_display }}{% else %}—{% endif %}
-                            <i class="bi bi-arrow-right text-muted mx-1"></i>
-                            {{ entry.get_new_stage_display }}
-                            {% if entry.new_sub_status %}<span class="badge bg-light text-secondary ms-1" style="font-size:0.68rem;">{{ entry.get_new_sub_status_display }}</span>{% endif %}
+                        <div class="d-flex flex-wrap align-items-baseline gap-2">
+                            <span class="fw-bold text-dark" style="font-size:0.85rem;"><i class="bi bi-person-badge me-1 text-primary"></i>{{ entry.actor_name }}</span>
+                            <span class="fw-semibold text-dark" style="font-size:0.82rem;">
+                                {% if entry.previous_stage %}{{ entry.get_previous_stage_display }}{% else %}—{% endif %}
+                                <i class="bi bi-arrow-right text-muted mx-1"></i>
+                                {{ entry.get_new_stage_display }}
+                                {% if entry.new_sub_status %}<span class="badge bg-light text-secondary ms-1" style="font-size:0.68rem;">{{ entry.get_new_sub_status_display }}</span>{% endif %}
+                            </span>
                         </div>
                         {% if entry.remarks %}<div class="mt-1 text-secondary" style="font-size:0.78rem;"><span class="fw-semibold text-dark">Reason / Remarks:</span> {{ entry.remarks }}</div>{% endif %}
                         <div class="text-muted d-flex flex-wrap gap-2 mt-1" style="font-size:0.72rem;">
-                            <span><i class="bi bi-person me-1"></i>{{ entry.updated_by.get_full_name|default:entry.updated_by.email|default:"System" }}</span>
-                            {% if entry.follow_up_date %}<span><i class="bi bi-calendar me-1"></i>Follow-up: {{ entry.follow_up_date|date:"d M Y" }}</span>{% endif %}
                             <span><i class="bi bi-clock me-1"></i>{{ entry.created_at|date:"d M Y H:i" }}</span>
+                            {% if entry.follow_up_date %}<span><i class="bi bi-calendar me-1"></i>Follow-up: {{ entry.follow_up_date|date:"d M Y" }}</span>{% endif %}
                         </div>
                     </div>
                     {% empty %}

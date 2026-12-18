@@ -25,7 +25,7 @@ from apps.jobs.forms import JobForm
 from apps.candidates.models import (
     CandidateProfile, DuplicateResumeLog, CandidateSkill, Experience, Education, Project, Certification
 )
-from apps.applications.models import Application
+from apps.applications.models import Application, ApplicationStatusHistory
 from apps.interviews.models import Interview
 from apps.notifications.models import Notification
 from apps.companies.models import CompanyMember, Company
@@ -5866,6 +5866,186 @@ class RecruitmentReportsView(RecruiterRequiredMixin, TemplateView):
         context['rejection_log'] = rejection_log
         context['funnel'] = funnel
         context['total_applications'] = total
+        return context
+
+
+def _employee_display_name(user_obj):
+    if user_obj is None:
+        return 'System'
+    full = (user_obj.get_full_name() or '').strip()
+    if full:
+        return full
+    return user_obj.email or user_obj.username or 'Unknown'
+
+
+class EmployeeActivityDashboardView(RecruiterRequiredMixin, TemplateView):
+    """
+    Employee-level activity tracking: who performed each stage action, plus a
+    drill-down log of ApplicationStatusHistory entries.
+    """
+    template_name = 'employee_activity_dashboard.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+
+        range_filter = self.request.GET.get('range', 'all').strip().lower()
+        emp_filter = self.request.GET.get('employee', '').strip()
+        if emp_filter:
+            import uuid as _uuid
+            try:
+                _uuid.UUID(emp_filter)
+            except (ValueError, AttributeError):
+                emp_filter = ''
+
+        from datetime import timedelta
+        now = timezone.now()
+        start = None
+        if range_filter == 'today':
+            start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        elif range_filter == '7d':
+            start = now - timedelta(days=7)
+        elif range_filter == '30d':
+            start = now - timedelta(days=30)
+
+        apps_qs = get_tenant_applications_qs(user)
+        history_qs = ApplicationStatusHistory.objects.filter(
+            application__in=apps_qs
+        ).select_related(
+            'application__candidate__user',
+            'application__job__client',
+            'application__job__company',
+            'updated_by',
+            'created_by',
+        )
+        cands_qs = get_tenant_candidates_qs(user)
+
+        if start:
+            history_qs = history_qs.filter(created_at__gte=start)
+            cands_qs = cands_qs.filter(created_at__gte=start)
+
+        # ---- Gather the set of employees ----
+        employee_ids = set()
+        company = get_user_company(user)
+        if company:
+            employee_ids.update(
+                User.objects.filter(company_affiliations__company=company).values_list('id', flat=True)
+            )
+        employee_ids.update(
+            User.objects.filter(Q(is_superuser=True) | Q(is_staff=True) | Q(role=User.Role.SUPER_ADMIN)).values_list('id', flat=True)
+        )
+        employee_ids.update(h for h in history_qs.values_list('updated_by_id', flat=True) if h)
+        employee_ids.update(h for h in history_qs.values_list('created_by_id', flat=True) if h)
+        employee_ids.update(c for c in cands_qs.values_list('uploaded_by_id', flat=True) if c)
+        employee_ids.update(c for c in cands_qs.values_list('created_by_id', flat=True) if c)
+        employee_ids.update(a for a in apps_qs.values_list('recruiter_id', flat=True) if a)
+
+        employees = list(User.objects.filter(id__in=employee_ids).order_by('first_name', 'email'))
+
+        # ---- Summary counts ----
+        SUB = Application.RecruitmentSubStatus
+        SHARED_STAGE = Application.RecruitmentStage.SHARED_WITH_CLIENT
+
+        REJECT_HOLD_SUBS = {
+            SUB.CLIENT_REJECTED, SUB.INTERVIEW_REJECTED, SUB.FINAL_REJECTED,
+            SUB.INTERNAL_ON_HOLD, SUB.CLIENT_ON_HOLD, SUB.FINAL_ON_HOLD,
+            SUB.BACKED_OUT, SUB.NO_SHOW, SUB.CANDIDATE_NO_SHOW,
+        }
+
+        summary = {
+            e.id: {
+                'id': str(e.id),
+                'name': _employee_display_name(e),
+                'email': e.email,
+                'cvs_added': 0,
+                'shared': 0,
+                'shortlisted': 0,
+                'interview_scheduled': 0,
+                'selected': 0,
+                'joined': 0,
+                'rejected_hold': 0,
+                'total_actions': 0,
+            }
+            for e in employees
+        }
+
+        def actor_id(entry):
+            return entry.updated_by_id or entry.created_by_id
+
+        for entry in history_qs.iterator():
+            eid = actor_id(entry)
+            if eid not in summary:
+                continue
+            row = summary[eid]
+            row['total_actions'] += 1
+            if entry.new_stage == SHARED_STAGE:
+                row['shared'] += 1
+            if entry.new_sub_status == SUB.SHORTLISTED:
+                row['shortlisted'] += 1
+            if entry.new_sub_status == SUB.INTERVIEW_SCHEDULED:
+                row['interview_scheduled'] += 1
+            if entry.new_sub_status == SUB.FINAL_SELECTED:
+                row['selected'] += 1
+            if entry.new_sub_status == SUB.JOINED:
+                row['joined'] += 1
+            if entry.new_sub_status in REJECT_HOLD_SUBS:
+                row['rejected_hold'] += 1
+
+        for cand in cands_qs.iterator():
+            eid = cand.uploaded_by_id or cand.created_by_id
+            if eid in summary:
+                summary[eid]['cvs_added'] += 1
+
+        summary_rows = sorted(summary.values(), key=lambda r: (-r['total_actions'], -r['cvs_added'], r['name'].lower()))
+
+        # ---- Drill-down activity log ----
+        log_qs = history_qs
+        if emp_filter:
+            log_qs = log_qs.filter(Q(updated_by_id=emp_filter) | Q(created_by_id=emp_filter))
+
+        activity_log = []
+        for entry in log_qs.select_related('application__candidate__user').iterator():
+            app = entry.application
+            client_name = 'Unassigned'
+            if app.job and app.job.client and getattr(app.job.client, 'company_name', '').strip():
+                client_name = app.job.client.company_name.strip()
+            elif app.job and app.job.company and app.job.company.name.strip():
+                client_name = app.job.company.name.strip()
+
+            prev_label = entry.get_previous_stage_display() or '—'
+            new_label = entry.get_new_stage_display()
+            action = f"{prev_label} → {new_label}"
+            if entry.new_sub_status:
+                action += f" ({entry.get_new_sub_status_display()})"
+
+            reason = (entry.remarks or '').strip()
+            if not reason:
+                reason = (app.reason or '').strip()
+
+            activity_log.append({
+                'employee_name': entry.actor_name,
+                'candidate_id': app.candidate_id,
+                'candidate_name': app.candidate.full_name or app.candidate.user.email,
+                'client_name': client_name,
+                'job_title': app.job.title if app.job else '',
+                'action': action,
+                'reason': reason,
+                'created_at': entry.created_at,
+            })
+
+        activity_log.sort(key=lambda r: r['created_at'], reverse=True)
+
+        # Employee dropdown options (for the filter).
+        employee_options = [
+            {'id': str(e.id), 'name': _employee_display_name(e)}
+            for e in employees
+        ]
+
+        context['summary_rows'] = summary_rows
+        context['activity_log'] = activity_log
+        context['employee_options'] = employee_options
+        context['range_filter'] = range_filter
+        context['emp_filter'] = emp_filter
         return context
 
 
