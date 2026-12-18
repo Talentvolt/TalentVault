@@ -182,10 +182,11 @@
                             <th class="text-end pb-2 fw-semibold">Total Jobs</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="company-activity-tbody">
                         {% for c in companies %}
                         <tr class="company-row {% if c.id == selected_company_id %}selected-company{% endif %}"
                             data-company-row="{{ c.id }}"
+                            data-company-priority="{{ c.priority }}"
                             data-href="{% url 'frontend:main_job_dashboard' %}?company={{ c.id }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}{% if sort %}&amp;sort={{ sort|urlencode }}{% endif %}{% if priority_filter %}&amp;priority={{ priority_filter|urlencode }}{% endif %}"
                             title="View jobs at {{ c.name }}">
                             <td>
@@ -414,6 +415,24 @@
             rows.forEach(function (row) { tbody.appendChild(row); });
         }
 
+        function reorderCompanyRows() {
+            var tbody = document.getElementById('company-activity-tbody');
+            if (!tbody) return;
+            var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr.company-row'));
+            if (rows.length < 2) return;
+            var indexed = rows.map(function (row, i) {
+                return {
+                    row: row,
+                    index: i,
+                    rank: (row.getAttribute('data-company-priority') === 'HIGH') ? 0 : 1
+                };
+            });
+            indexed.sort(function (a, b) {
+                return a.rank - b.rank || a.index - b.index;
+            });
+            indexed.forEach(function (item) { tbody.appendChild(item.row); });
+        }
+
         document.querySelectorAll('.md-priority-pill').forEach(function (btn) {
             btn.addEventListener('click', function (e) {
                 e.preventDefault();
@@ -443,6 +462,11 @@
                         }
                     } else if (data.company_key) {
                         renderPriorityBadge(btn, data.priority);
+                        var companyRow = btn.closest('tr.company-row');
+                        if (companyRow) {
+                            companyRow.setAttribute('data-company-priority', data.priority);
+                            reorderCompanyRows();
+                        }
                         if (selectedCompanyId && data.company_key === selectedCompanyId) {
                             document.querySelectorAll('.md-priority-pill[data-job-id]').forEach(function (jobBtn) {
                                 renderPriorityBadge(jobBtn, data.priority);

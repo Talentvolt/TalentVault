@@ -2283,19 +2283,22 @@ def main_job_dashboard(request):
     elif priority_filter == 'low':
         companies = [c for c in companies if c['high_count'] == 0]
 
-    # Sorting. External client companies always rank above internal jobs.
+    # Sorting. High-priority companies always rank above Low-priority companies.
+    # Within each priority group the selected secondary sort applies, and
+    # external client companies still rank above internal jobs as a tie-breaker.
     sort = request.GET.get('sort', 'most_jobs')
 
     def _sort_key(c):
+        priority_rank = 0 if c['priority'] == 'HIGH' else 1
         if sort == 'most_candidates':
-            return (-c['candidates_count'], c['name'].lower())
-        if sort == 'az':
-            return (c['name'].lower(),)
-        return (-c['total_jobs'], c['name'].lower())
+            secondary = (-c['candidates_count'], c['name'].lower())
+        elif sort == 'az':
+            secondary = (c['name'].lower(),)
+        else:
+            secondary = (-c['total_jobs'], c['name'].lower())
+        return (priority_rank, c['is_internal'], secondary)
 
-    external = sorted([c for c in companies if not c['is_internal']], key=_sort_key)
-    internal = sorted([c for c in companies if c['is_internal']], key=_sort_key)
-    companies = external + internal
+    companies = sorted(companies, key=_sort_key)
 
     # Resolve the selected company for the drill-down, constrained to the
     # currently visible (filtered + sorted) company list. When no `company`
