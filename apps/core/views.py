@@ -5841,7 +5841,7 @@ class RecruitmentReportsView(RecruiterRequiredMixin, TemplateView):
                 'stage_label': app.get_recruitment_stage_display(),
                 'sub_status_label': app.get_sub_status_display(),
                 'reason': reason,
-                'recruiter_name': (recruiter.get_full_name() or '').strip() or (recruiter.email if recruiter else '') or 'Unassigned',
+                'recruiter_name': (recruiter.get_full_name() or recruiter.email or recruiter.username) if recruiter else 'Unassigned',
                 'follow_up_date': app.follow_up_date,
                 'updated_at': app.updated_at,
             })

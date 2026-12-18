@@ -307,6 +307,9 @@
                             </td>
                             <td class="text-end">
                                 <div class="d-flex justify-content-end align-items-center gap-1">
+                                    <a href="{% url 'frontend:public_job_share' job.id %}" class="btn btn-sm btn-outline-info fw-semibold d-inline-flex align-items-center gap-1 js-linkedin-share" target="_blank" rel="noopener noreferrer" style="border-radius: 8px;" title="Share on LinkedIn">
+                                        <i class="bi bi-linkedin"></i> Share
+                                    </a>
                                     <a href="{% url 'frontend:job_edit' job.id %}" class="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1" style="border-radius: 8px;">
                                         <i class="bi bi-pencil"></i> Edit
                                     </a>
@@ -341,6 +344,10 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         var selectedCompanyId = "{{ selected_company_id|default:'' }}";
+
+        document.querySelectorAll('.js-linkedin-share').forEach(function (link) {
+            link.href = 'https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(link.href);
+        });
 
         var urlParams = new URLSearchParams(window.location.search);
         var companyParam = urlParams.get('company');
