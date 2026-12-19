@@ -540,16 +540,36 @@ class Command(BaseCommand):
         raise CommandError("Unsupported file format. Use .csv, .xlsx, .xlsm or .xls.")
 
     # -------------------------------------------------------------- helpers
+    def _fetch_phone_rows(self):
+        """
+        Load ``(id, phone_number)`` pairs for every user that has a phone.
+
+        A plain in-memory ``list()`` is used instead of ``.iterator()`` so the
+        query does not hold a server-side cursor open across the (potentially
+        long) import. On a dropped/stale connection (``OperationalError``) we
+        close old connections and retry, so a transient database hiccup does not
+        abort the whole import.
+        """
+        from django.db import close_old_connections
+        from django.db.utils import OperationalError
+
+        qs = User.objects.filter(phone_number__isnull=False).exclude(phone_number="")
+        max_attempts = 3
+        for attempt in range(1, max_attempts + 1):
+            try:
+                return list(qs.values_list("id", "phone_number"))
+            except OperationalError:
+                if attempt == max_attempts:
+                    raise
+                close_old_connections()
+        return []
+
     def _build_phone_index(self):
         index = {}
-        for user in (
-            User.objects.filter(phone_number__isnull=False)
-            .exclude(phone_number="")
-            .iterator()
-        ):
-            key = phone_match_key(user.phone_number)
+        for user_id, phone_number in self._fetch_phone_rows():
+            key = phone_match_key(phone_number)
             if key:
-                index.setdefault(key, user)
+                index.setdefault(key, user_id)
         return index
 
     def _print_summary(self, stats, dry_run):
@@ -629,10 +649,10 @@ class Command(BaseCommand):
         phone = sanitize_phone(contact_number)
         match_key = phone_match_key(phone)
 
-        existing_user = phone_index.get(match_key) if match_key else None
+        existing_user_id = phone_index.get(match_key) if match_key else None
         existing_profile = None
-        if existing_user is not None:
-            existing_profile = CandidateProfile.objects.filter(user=existing_user).first()
+        if existing_user_id is not None:
+            existing_profile = CandidateProfile.objects.filter(user_id=existing_user_id).first()
 
         if existing_profile is not None:
             self._fill_candidate_blanks(existing_profile, row, candidate_name, phone)
