@@ -1,0 +1,269 @@
+{% extends "layouts/recruiter_base.html" %}
+
+{% block title %}Calling Sheet | TalentVault{% endblock %}
+
+{% block content %}
+<style>
+    .calling-sheet-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+    .calling-sheet-table { min-width: 2400px; width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.8rem; margin: 0; }
+    .calling-sheet-table thead th {
+        background: #f8fafc;
+        color: #1e293b;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        font-size: 0.68rem;
+        padding: 0.6rem 0.55rem;
+        border-bottom: 2px solid #e2e8f0;
+        white-space: nowrap;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+    .calling-sheet-table tbody td {
+        padding: 0.4rem 0.55rem;
+        border-bottom: 1px solid #f1f5f9;
+        white-space: nowrap;
+        vertical-align: middle;
+        color: #334155;
+    }
+    .calling-sheet-table tbody tr:hover { background: #f8fafc; }
+    .calling-sheet-table select, .calling-sheet-table input {
+        font-size: 0.76rem;
+        padding: 0.25rem 0.4rem;
+        border-radius: 6px;
+        border: 1px solid #cbd5e1;
+        min-width: 0;
+    }
+    .calling-sheet-table .form-select { width: auto; }
+    .candidate-link { font-weight: 600; text-decoration: none; }
+    .stage-badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 600; }
+</style>
+
+<div class="d-flex justify-content-between align-items-start align-items-md-center flex-column flex-md-row gap-3 mb-4">
+    <div>
+        <h3 class="fw-bold m-0 text-dark"><i class="bi bi-table me-2 text-primary"></i>Live Calling Sheet</h3>
+        <p class="text-secondary small mb-0 mt-1">Replace your Google Sheet — update stages, remarks and joining dates inline.</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-outline-secondary btn-sm shadow-xs" onclick="exportSheet('csv')"><i class="bi bi-filetype-csv"></i> Export CSV</button>
+        <button type="button" class="btn btn-outline-success btn-sm shadow-xs" onclick="exportSheet('xlsx')"><i class="bi bi-file-earmark-excel"></i> Export Excel</button>
+    </div>
+</div>
+
+<form id="callingSheetFilters" method="GET" class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-semibold text-secondary mb-1">Search (Name / Phone)</label>
+                <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Search candidate or phone">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold text-secondary mb-1">Client</label>
+                <select name="client" class="form-select form-select-sm">
+                    <option value="">All Clients</option>
+                    {% for c in clients %}
+                    <option value="{{ c.id }}" {% if filters.client == c.id %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold text-secondary mb-1">Role</label>
+                <select name="role" class="form-select form-select-sm">
+                    <option value="">All Roles</option>
+                    {% for r in roles %}
+                    <option value="{{ r }}" {% if filters.role == r %}selected{% endif %}>{{ r }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold text-secondary mb-1">TA / Employee</label>
+                <select name="ta" class="form-select form-select-sm">
+                    <option value="">All TAs</option>
+                    {% for t in tas %}
+                    <option value="{{ t.id }}" {% if filters.ta == t.id %}selected{% endif %}>{{ t.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold text-secondary mb-1">Stage</label>
+                <select name="stage" class="form-select form-select-sm">
+                    <option value="">All Stages</option>
+                    {% for s in stages %}
+                    <option value="{{ s.value }}" {% if filters.stage == s.value %}selected{% endif %}>{{ s.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold text-secondary mb-1">From</label>
+                <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold text-secondary mb-1">To</label>
+                <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel"></i> Apply Filters</button>
+                <a href="{% url 'frontend:calling_sheet' %}" class="btn btn-outline-secondary btn-sm">Clear</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="text-secondary small"><span class="fw-bold text-dark">{{ total_count }}</span> application{{ total_count|pluralize }} shown</span>
+</div>
+
+<div class="calling-sheet-wrap">
+    <table class="calling-sheet-table">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Client Name</th>
+                <th>Role</th>
+                <th>Sourcing TA</th>
+                <th>Portal</th>
+                <th>Location</th>
+                <th>Candidate Name</th>
+                <th>Phone</th>
+                <th>Current CTC</th>
+                <th>Expected CTC</th>
+                <th>Experience</th>
+                <th>Notice Period</th>
+                <th>Screening TA</th>
+                <th>Stage</th>
+                <th>Sub-Status</th>
+                <th>Remark / Reason</th>
+                <th>Interview Status</th>
+                <th>Joining Date</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr data-app-id="{{ row.id }}">
+                <td>{{ row.date }}</td>
+                <td>{{ row.client_name }}</td>
+                <td>{{ row.role }}</td>
+                <td>{{ row.sourcing_ta }}</td>
+                <td>{{ row.portal }}</td>
+                <td>{{ row.location }}</td>
+                <td>
+                    {% if row.candidate_id %}
+                    <a href="{% url 'frontend:candidate_detail' row.candidate_id %}" class="candidate-link text-primary">{{ row.candidate_name }}</a>
+                    {% else %}
+                    {{ row.candidate_name }}
+                    {% endif %}
+                </td>
+                <td>{{ row.phone }}</td>
+                <td>{{ row.current_ctc }}</td>
+                <td>{{ row.expected_ctc }}</td>
+                <td>{{ row.experience }}</td>
+                <td>{{ row.notice_period }}</td>
+                <td>{{ row.screening_ta }}</td>
+                <td>
+                    <select class="form-select form-select-sm cs-stage" data-app-id="{{ row.id }}" data-field="stage">
+                        {% for s in stages %}
+                        <option value="{{ s.value }}" {% if row.stage == s.value %}selected{% endif %}>{{ s.label }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td>
+                    <select class="form-select form-select-sm cs-sub-status" data-app-id="{{ row.id }}" data-field="sub_status">
+                        {% for ss in row.sub_status_options %}
+                        <option value="{{ ss.value }}" {% if row.sub_status == ss.value %}selected{% endif %}>{{ ss.label }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td><input type="text" class="form-control form-control-sm cs-reason" data-app-id="{{ row.id }}" data-field="reason" value="{{ row.reason }}" style="min-width: 140px;" placeholder="Add remark"></td>
+                <td>
+                    {% if row.interview_status %}<span class="stage-badge bg-primary-subtle text-primary">{{ row.interview_status }}</span>{% else %}—{% endif %}
+                </td>
+                <td><input type="date" class="form-control form-control-sm cs-joining-date" data-app-id="{{ row.id }}" data-field="expected_joining_date" value="{{ row.joining_date }}"></td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="18" class="text-center text-secondary py-5">No applications found for the selected filters.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const CSRF_TOKEN = '{{ csrf_token }}';
+    const UPDATE_URL_PREFIX = '/api/v1/applications/';
+    const SUB_STATUS_BY_STAGE = {{ sub_status_by_stage_json|safe }};
+
+    function saveApplicationField(appId, payload) {
+        return fetch(`${UPDATE_URL_PREFIX}${appId}/update-status/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': CSRF_TOKEN,
+            },
+            body: JSON.stringify(payload),
+        }).then(function (res) {
+            if (!res.ok) { throw new Error('Update failed'); }
+            return res.json();
+        });
+    }
+
+    function exportSheet(format) {
+        const form = document.getElementById('callingSheetFilters');
+        const params = new URLSearchParams(new FormData(form));
+        params.set('export', format);
+        window.location.href = '{% url "frontend:calling_sheet" %}' + '?' + params.toString();
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.cs-stage').forEach(function (sel) {
+            sel.addEventListener('change', function () {
+                const appId = this.dataset.appId;
+                const newStage = this.value;
+                const row = this.closest('tr');
+                const subSel = row.querySelector('.cs-sub-status');
+                const options = SUB_STATUS_BY_STAGE[newStage] || [];
+                subSel.innerHTML = options.map(function (o) {
+                    return `<option value="${o.value}">${o.label}</option>`;
+                }).join('');
+                const firstSub = options.length ? options[0].value : '';
+                subSel.value = firstSub;
+                saveApplicationField(appId, { stage: newStage, sub_status: firstSub })
+                    .then(function () { showToast('Stage updated', 'success'); })
+                    .catch(function () { showToast('Failed to update stage', 'danger'); });
+            });
+        });
+
+        document.querySelectorAll('.cs-sub-status').forEach(function (sel) {
+            sel.addEventListener('change', function () {
+                const appId = this.dataset.appId;
+                saveApplicationField(appId, { sub_status: this.value })
+                    .then(function () { showToast('Sub-status updated', 'success'); })
+                    .catch(function () { showToast('Failed to update sub-status', 'danger'); });
+            });
+        });
+
+        document.querySelectorAll('.cs-reason').forEach(function (input) {
+            input.addEventListener('change', function () {
+                const appId = this.dataset.appId;
+                const value = this.value;
+                saveApplicationField(appId, { reason: value, remarks: value })
+                    .then(function () { showToast('Remark saved', 'success'); })
+                    .catch(function () { showToast('Failed to save remark', 'danger'); });
+            });
+        });
+
+        document.querySelectorAll('.cs-joining-date').forEach(function (input) {
+            input.addEventListener('change', function () {
+                const appId = this.dataset.appId;
+                const value = this.value ? this.value : null;
+                saveApplicationField(appId, { expected_joining_date: value })
+                    .then(function () { showToast('Joining date saved', 'success'); })
+                    .catch(function () { showToast('Failed to save joining date', 'danger'); });
+            });
+        });
+    });
+</script>
+{% endblock %}

@@ -143,6 +143,10 @@
                     <i class="bi bi-kanban"></i>
                     <span>Pipeline</span>
                 </a>
+                <a href="{% url 'frontend:calling_sheet' %}" class="sidebar-link {% if request.resolver_match.url_name == 'calling_sheet' %}active{% endif %}">
+                    <i class="bi bi-table"></i>
+                    <span>Calling Sheet</span>
+                </a>
                 <a href="{% url 'frontend:interviews' %}" class="sidebar-link {% if request.resolver_match.url_name == 'interviews' %}active{% endif %}">
                     <i class="bi bi-calendar-event"></i>
                     <span>Interviews</span>
@@ -222,6 +226,10 @@
                 <a href="{% url 'frontend:ats_pipeline' %}" class="sidebar-link {% if request.resolver_match.url_name == 'ats_pipeline' %}active{% endif %}">
                     <i class="bi bi-kanban"></i>
                     <span>Pipeline</span>
+                </a>
+                <a href="{% url 'frontend:calling_sheet' %}" class="sidebar-link {% if request.resolver_match.url_name == 'calling_sheet' %}active{% endif %}">
+                    <i class="bi bi-table"></i>
+                    <span>Calling Sheet</span>
                 </a>
                 <a href="{% url 'frontend:interviews' %}" class="sidebar-link {% if request.resolver_match.url_name == 'interviews' %}active{% endif %}">
                     <i class="bi bi-calendar-event"></i>
