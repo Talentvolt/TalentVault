@@ -437,6 +437,7 @@ class Command(BaseCommand):
             "total_rows": len(records),
             "skipped_rows": 0,
             "error_rows": 0,
+            "rows_without_role": 0,
             "candidates_created": 0,
             "candidates_matched": 0,
             "clients_created": 0,
@@ -445,6 +446,7 @@ class Command(BaseCommand):
             "jobs_matched": 0,
             "applications_created": 0,
             "applications_updated": 0,
+            "applications_unchanged": 0,
         }
 
         phone_index = self._build_phone_index()
@@ -584,6 +586,8 @@ class Command(BaseCommand):
         self.stdout.write(f"  Jobs created:                {stats['jobs_created']} (matched {stats['jobs_matched']})")
         self.stdout.write(f"  Applications created:        {stats['applications_created']}")
         self.stdout.write(f"  Applications updated:        {stats['applications_updated']}")
+        self.stdout.write(f"  Applications unchanged:      {stats['applications_unchanged']}")
+        self.stdout.write(f"  Rows skipped (no role):      {stats['rows_without_role']}")
         self.stdout.write(f"  Skipped rows:                {stats['skipped_rows']}")
         self.stdout.write(f"  Error rows:                  {stats['error_rows']}")
         self.stdout.write("")
@@ -639,11 +643,15 @@ class Command(BaseCommand):
             stats["candidates_matched"] += 1
 
         if job is not None:
-            app_created = self._sync_application(row, profile, job, sourcing_ta, actor)
-            if app_created:
+            app_status = self._sync_application(row, profile, job, sourcing_ta, actor)
+            if app_status == "created":
                 stats["applications_created"] += 1
-            else:
+            elif app_status == "updated":
                 stats["applications_updated"] += 1
+            else:
+                stats["applications_unchanged"] += 1
+        else:
+            stats["rows_without_role"] += 1
 
     def _get_or_create_candidate(self, row, candidate_name, contact_number, phone_index, actor):
         phone = sanitize_phone(contact_number)
@@ -797,42 +805,75 @@ class Command(BaseCommand):
                 created_by=actor,
                 updated_by=actor,
             )
-            return True
+            return "created"
 
         previous_stage = application.recruitment_stage
         previous_sub_status = application.sub_status
-        changed = previous_stage != stage or previous_sub_status != sub_status
 
-        application.recruiter = application.recruiter or sourcing_ta
-        application.stage = legacy_stage
-        application.recruitment_stage = stage
-        application.sub_status = sub_status
-        application.reason = remark
-        application.in_pipeline = True
-        application.is_active = True
-        if is_blank(application.current_ctc):
-            application.current_ctc = parse_ctc(row.get("current_ctc"))
-        if is_blank(application.expected_ctc):
-            application.expected_ctc = parse_ctc(row.get("expected_ctc"))
-        if is_blank(application.total_experience):
-            application.total_experience = parse_experience(row.get("experience"))
-        if is_blank(application.notice_period):
-            application.notice_period = parse_notice_period(row.get("notice_period"))
-        if is_blank(application.mobile_number):
-            application.mobile_number = sanitize_phone(row.get("contact_number"))
-        if is_blank(application.current_location):
-            application.current_location = (row.get("location") or "").strip() or None
+        changed = False
+
+        def assign(field, value):
+            nonlocal changed
+            if getattr(application, field) != value:
+                setattr(application, field, value)
+                changed = True
+
+        assign("stage", legacy_stage)
+        assign("recruitment_stage", stage)
+        assign("sub_status", sub_status)
+        assign("reason", remark)
+
+        if not application.recruiter and sourcing_ta:
+            application.recruiter = sourcing_ta
+            changed = True
+        if not application.in_pipeline:
+            application.in_pipeline = True
+            changed = True
+        if not application.is_active:
+            application.is_active = True
+            changed = True
+
+        # Fill snapshot fields only when blank (never overwrite existing data).
+        current_ctc = parse_ctc(row.get("current_ctc"))
+        if current_ctc is not None and is_blank(application.current_ctc):
+            application.current_ctc = current_ctc
+            changed = True
+        expected_ctc = parse_ctc(row.get("expected_ctc"))
+        if expected_ctc is not None and is_blank(application.expected_ctc):
+            application.expected_ctc = expected_ctc
+            changed = True
+        experience = parse_experience(row.get("experience"))
+        if experience is not None and is_blank(application.total_experience):
+            application.total_experience = experience
+            changed = True
+        notice = parse_notice_period(row.get("notice_period"))
+        if notice is not None and is_blank(application.notice_period):
+            application.notice_period = notice
+            changed = True
+        mobile = sanitize_phone(row.get("contact_number"))
+        if mobile and is_blank(application.mobile_number):
+            application.mobile_number = mobile
+            changed = True
+        location = (row.get("location") or "").strip()
+        if location and is_blank(application.current_location):
+            application.current_location = location
+            changed = True
+
         if joining_date:
             if not application.expected_joining_date:
                 application.expected_joining_date = joining_date
+                changed = True
             if is_joined and not application.actual_joining_date:
                 application.actual_joining_date = joining_date
+                changed = True
 
-        application.save()
+        if changed:
+            application.save()
 
+        stage_changed = previous_stage != stage or previous_sub_status != sub_status
         latest = application.status_history.order_by("-created_at").first()
         remark_changed = bool(history_remarks) and (latest is None or (latest.remarks or "") != history_remarks)
-        if changed or remark_changed:
+        if stage_changed or remark_changed:
             ApplicationStatusHistory.objects.create(
                 application=application,
                 previous_stage=previous_stage,
@@ -843,4 +884,5 @@ class Command(BaseCommand):
                 created_by=actor,
                 updated_by=actor,
             )
-        return False
+
+        return "updated" if changed else "unchanged"
