@@ -46,8 +46,10 @@
         <p class="text-secondary small mb-0 mt-1">Replace your Google Sheet — update stages, remarks and joining dates inline.</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-outline-primary btn-sm shadow-xs" onclick="document.getElementById('callingSheetImportFile').click()"><i class="bi bi-upload"></i> Import CSV/Excel</button>
         <button type="button" class="btn btn-outline-secondary btn-sm shadow-xs" onclick="exportSheet('csv')"><i class="bi bi-filetype-csv"></i> Export CSV</button>
         <button type="button" class="btn btn-outline-success btn-sm shadow-xs" onclick="exportSheet('xlsx')"><i class="bi bi-file-earmark-excel"></i> Export Excel</button>
+        <input type="file" id="callingSheetImportFile" accept=".csv,.xlsx,.xls,.xlsm" hidden>
     </div>
 </div>
 
@@ -188,6 +190,22 @@
         </tbody>
     </table>
 </div>
+
+<div class="modal fade" id="importSummaryModal" tabindex="-1" aria-labelledby="importSummaryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold text-dark" id="importSummaryModalLabel"><i class="bi bi-upload me-2 text-primary"></i>Calling Sheet Import</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="importSummaryBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="window.location.reload()"><i class="bi bi-arrow-repeat"></i> Refresh Sheet</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
@@ -217,7 +235,113 @@
         window.location.href = '{% url "frontend:calling_sheet" %}' + '?' + params.toString();
     }
 
+    const IMPORT_URL = '{% url "frontend:calling_sheet_import" %}';
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function renderImportError(message) {
+        const body = document.getElementById('importSummaryBody');
+        body.innerHTML =
+            '<div class="text-center py-4">' +
+            '<i class="bi bi-exclamation-circle text-danger fs-2"></i>' +
+            '<p class="text-danger fw-semibold mt-2 mb-0">' + escapeHtml(message) + '</p>' +
+            '</div>';
+    }
+
+    function renderImportSummary(summary, errorDetails) {
+        const body = document.getElementById('importSummaryBody');
+        const cards = [
+            { label: 'Created', value: summary.created, color: 'success' },
+            { label: 'Updated', value: summary.updated, color: 'primary' },
+            { label: 'Unchanged', value: summary.unchanged, color: 'secondary' },
+            { label: 'Errors', value: summary.errors, color: 'danger' },
+        ];
+        let html = '<div class="row g-2 mb-3">';
+        cards.forEach(function (c) {
+            html +=
+                '<div class="col-6">' +
+                '<div class="border rounded-3 p-3 text-center">' +
+                '<div class="fs-3 fw-bold text-' + c.color + '">' + c.value + '</div>' +
+                '<div class="text-secondary small text-uppercase">' + c.label + '</div>' +
+                '</div></div>';
+        });
+        html += '</div>';
+
+        html += '<div class="text-secondary small mb-1">' + summary.total_rows + ' rows processed</div>';
+        html +=
+            '<ul class="list-unstyled small mb-0">' +
+            '<li>Candidates: <span class="fw-semibold">' + summary.candidates_created + ' created</span> / ' + summary.candidates_matched + ' matched</li>' +
+            '<li>Applications: <span class="fw-semibold">' + summary.applications_created + ' created</span> / ' + summary.applications_updated + ' updated / ' + summary.applications_unchanged + ' unchanged</li>' +
+            '<li>Clients: ' + summary.clients_created + ' created &middot; Jobs: ' + summary.jobs_created + ' created</li>' +
+            '<li>Skipped: ' + summary.skipped_rows + ' &middot; No role: ' + summary.rows_without_role + '</li>' +
+            '</ul>';
+
+        if (summary.errors > 0) {
+            html += '<div class="alert alert-warning py-2 px-3 small mt-3 mb-0">' + summary.errors + ' row(s) failed.</div>';
+        }
+        if (errorDetails && errorDetails.length) {
+            html += '<div class="mt-2"><div class="small text-secondary mb-1">Details</div><ul class="list-unstyled small mb-0" style="max-height: 150px; overflow: auto;">';
+            errorDetails.forEach(function (e) {
+                html += '<li class="text-danger">' + escapeHtml(e) + '</li>';
+            });
+            html += '</ul></div>';
+        }
+
+        body.innerHTML = html;
+    }
+
+    function importSheet(file) {
+        if (!file) { return; }
+        const fd = new FormData();
+        fd.append('file', file);
+
+        const body = document.getElementById('importSummaryBody');
+        body.innerHTML =
+            '<div class="text-center py-4">' +
+            '<div class="spinner-border text-primary" role="status"></div>' +
+            '<p class="text-secondary mt-2 mb-0">Importing your sheet&hellip;</p>' +
+            '</div>';
+
+        const modal = new bootstrap.Modal(document.getElementById('importSummaryModal'));
+        modal.show();
+
+        fetch(IMPORT_URL, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': CSRF_TOKEN },
+            body: fd,
+        })
+            .then(function (res) {
+                return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+            })
+            .then(function (result) {
+                if (!result.ok || result.data.status === 'error') {
+                    renderImportError(result.data.error || 'Import failed.');
+                    return;
+                }
+                renderImportSummary(result.data.summary, result.data.error_details);
+            })
+            .catch(function (err) {
+                renderImportError(err.message || 'Import failed.');
+            })
+            .finally(function () {
+                document.getElementById('callingSheetImportFile').value = '';
+            });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
+        const importFileInput = document.getElementById('callingSheetImportFile');
+        if (importFileInput) {
+            importFileInput.addEventListener('change', function () {
+                importSheet(this.files[0]);
+            });
+        }
+
         document.querySelectorAll('.cs-stage').forEach(function (sel) {
             sel.addEventListener('change', function () {
                 const appId = this.dataset.appId;

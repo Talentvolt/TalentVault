@@ -6514,6 +6514,81 @@ class CallingSheetView(RecruiterRequiredMixin, TemplateView):
         return response
 
 
+class CallingSheetImportView(RecruiterRequiredMixin, View):
+    """
+    Upload a Calling Sheet (``.csv`` / ``.xlsx``) and run the same safe,
+    deduplicating import logic used by the ``import_calling_sheet`` management
+    command. Returns a JSON summary for the client-side summary popup.
+    """
+
+    def post(self, request, *args, **kwargs):
+        uploaded = request.FILES.get("file")
+        if not uploaded:
+            return JsonResponse({"status": "error", "error": "No file was uploaded."}, status=400)
+
+        name = uploaded.name or ""
+        ext = os.path.splitext(name)[1].lower()
+        if ext not in (".csv", ".xlsx", ".xlsm", ".xls"):
+            return JsonResponse(
+                {"status": "error", "error": "Unsupported file type. Please upload a .csv or .xlsx file."},
+                status=400,
+            )
+
+        import tempfile
+
+        from apps.candidates.management.commands.import_calling_sheet import (
+            CommandError,
+            run_import,
+        )
+
+        tmp_path = None
+        try:
+            fd, tmp_path = tempfile.mkstemp(suffix=ext)
+            with os.fdopen(fd, "wb") as fh:
+                for chunk in uploaded.chunks():
+                    fh.write(chunk)
+            stats, errors = run_import(tmp_path, dry_run=False)
+        except CommandError as exc:
+            return JsonResponse({"status": "error", "error": str(exc)}, status=400)
+        except Exception as exc:
+            logger.exception("Calling sheet import failed")
+            return JsonResponse({"status": "error", "error": f"Import failed: {exc}"}, status=500)
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+
+        created = (
+            stats["candidates_created"]
+            + stats["clients_created"]
+            + stats["jobs_created"]
+            + stats["applications_created"]
+        )
+
+        return JsonResponse({
+            "status": "success",
+            "summary": {
+                "total_rows": stats["total_rows"],
+                "created": created,
+                "updated": stats["applications_updated"],
+                "unchanged": stats["applications_unchanged"],
+                "errors": stats["error_rows"],
+                "candidates_created": stats["candidates_created"],
+                "candidates_matched": stats["candidates_matched"],
+                "clients_created": stats["clients_created"],
+                "jobs_created": stats["jobs_created"],
+                "applications_created": stats["applications_created"],
+                "applications_updated": stats["applications_updated"],
+                "applications_unchanged": stats["applications_unchanged"],
+                "skipped_rows": stats["skipped_rows"],
+                "rows_without_role": stats["rows_without_role"],
+            },
+            "error_details": errors[:20],
+        })
+
+
 from apps.candidates.models import CandidateSkill
 
 class AnalyticsView(RecruiterRequiredMixin, TemplateView):
