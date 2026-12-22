@@ -287,6 +287,10 @@ class Application(BaseAppModel):
         verbose_name = _('application')
         verbose_name_plural = _('applications')
         ordering = ['-match_score', '-created_at']
+        indexes = [
+            models.Index(fields=['job', 'recruitment_stage']),
+            models.Index(fields=['recruiter', 'created_at']),
+        ]
 
     def __str__(self):
         return f"{self.candidate.user.email} -> {self.job.title}"

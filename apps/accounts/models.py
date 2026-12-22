@@ -103,7 +103,7 @@ class User(AbstractUser, UUIDModel, TimeStampedModel):
     )
 
     profile_picture = models.URLField(max_length=500, blank=True, null=True)
-    phone_number = models.CharField(max_length=15, blank=True, null=True)
+    phone_number = models.CharField(max_length=15, blank=True, null=True, db_index=True)
     is_verified = models.BooleanField(default=False)
 
     @property

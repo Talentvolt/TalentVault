@@ -38,22 +38,31 @@
     .calling-sheet-table .form-select { width: auto; }
     .candidate-link { font-weight: 600; text-decoration: none; }
     .stage-badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 600; }
+    .cs-edit { border: 1px solid transparent; background: transparent; border-radius: 6px; }
+    .cs-edit:hover { border-color: #cbd5e1; background: #fff; }
+    .cs-edit:focus { outline: none; border-color: #6366f1; background: #fff; }
+    .cs-saving { border-color: #f59e0b !important; }
+    .cs-saved { border-color: #22c55e !important; }
+    .cs-error { border-color: #ef4444 !important; }
 </style>
 
 <div class="d-flex justify-content-between align-items-start align-items-md-center flex-column flex-md-row gap-3 mb-4">
     <div>
         <h3 class="fw-bold m-0 text-dark"><i class="bi bi-table me-2 text-primary"></i>Live Calling Sheet</h3>
-        <p class="text-secondary small mb-0 mt-1">Replace your Google Sheet — update stages, remarks and joining dates inline.</p>
+        <p class="text-secondary small mb-0 mt-1">Replace your Google Sheet — add entries, update stages and remarks inline.</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-primary btn-sm shadow-xs" onclick="openAddEntry()"><i class="bi bi-plus-lg"></i> Add Entry</button>
+        {% if can_import %}
         <button type="button" class="btn btn-outline-primary btn-sm shadow-xs" onclick="document.getElementById('callingSheetImportFile').click()"><i class="bi bi-upload"></i> Import CSV/Excel</button>
+        {% endif %}
         <button type="button" class="btn btn-outline-secondary btn-sm shadow-xs" onclick="exportSheet('csv')"><i class="bi bi-filetype-csv"></i> Export CSV</button>
         <button type="button" class="btn btn-outline-success btn-sm shadow-xs" onclick="exportSheet('xlsx')"><i class="bi bi-file-earmark-excel"></i> Export Excel</button>
         <input type="file" id="callingSheetImportFile" accept=".csv,.xlsx,.xls,.xlsm" hidden>
     </div>
 </div>
 
-<form id="callingSheetFilters" method="GET" class="card border-0 shadow-sm rounded-3 mb-4">
+<form id="callingSheetFilters" class="card border-0 shadow-sm rounded-3 mb-4">
     <div class="card-body py-3">
         <div class="row g-2 align-items-end">
             <div class="col-12 col-md-3">
@@ -112,8 +121,9 @@
     </div>
 </form>
 
-<div class="d-flex justify-content-between align-items-center mb-2">
-    <span class="text-secondary small"><span class="fw-bold text-dark">{{ total_count }}</span> application{{ total_count|pluralize }} shown</span>
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <span class="text-secondary small"><span class="fw-bold text-dark" id="csCount">0</span> applications shown</span>
+    <span class="small" id="saveStatus"></span>
 </div>
 
 <div class="calling-sheet-wrap">
@@ -140,57 +150,55 @@
                 <th>Joining Date</th>
             </tr>
         </thead>
-        <tbody>
-            {% for row in rows %}
-            <tr data-app-id="{{ row.id }}">
-                <td>{{ row.date }}</td>
-                <td>{{ row.client_name }}</td>
-                <td>{{ row.role }}</td>
-                <td>{{ row.sourcing_ta }}</td>
-                <td>{{ row.portal }}</td>
-                <td>{{ row.location }}</td>
-                <td>
-                    {% if row.candidate_id %}
-                    <a href="{% url 'frontend:candidate_detail' row.candidate_id %}" class="candidate-link text-primary">{{ row.candidate_name }}</a>
-                    {% else %}
-                    {{ row.candidate_name }}
-                    {% endif %}
-                </td>
-                <td>{{ row.phone }}</td>
-                <td>{{ row.current_ctc }}</td>
-                <td>{{ row.expected_ctc }}</td>
-                <td>{{ row.experience }}</td>
-                <td>{{ row.notice_period }}</td>
-                <td>{{ row.screening_ta }}</td>
-                <td>
-                    <select class="form-select form-select-sm cs-stage" data-app-id="{{ row.id }}" data-field="stage">
-                        {% for s in stages %}
-                        <option value="{{ s.value }}" {% if row.stage == s.value %}selected{% endif %}>{{ s.label }}</option>
-                        {% endfor %}
-                    </select>
-                </td>
-                <td>
-                    <select class="form-select form-select-sm cs-sub-status" data-app-id="{{ row.id }}" data-field="sub_status">
-                        {% for ss in row.sub_status_options %}
-                        <option value="{{ ss.value }}" {% if row.sub_status == ss.value %}selected{% endif %}>{{ ss.label }}</option>
-                        {% endfor %}
-                    </select>
-                </td>
-                <td><input type="text" class="form-control form-control-sm cs-reason" data-app-id="{{ row.id }}" data-field="reason" value="{{ row.reason }}" style="min-width: 140px;" placeholder="Add remark"></td>
-                <td>
-                    {% if row.interview_status %}<span class="stage-badge bg-primary-subtle text-primary">{{ row.interview_status }}</span>{% else %}—{% endif %}
-                </td>
-                <td><input type="date" class="form-control form-control-sm cs-joining-date" data-app-id="{{ row.id }}" data-field="expected_joining_date" value="{{ row.joining_date }}"></td>
-            </tr>
-            {% empty %}
-            <tr>
-                <td colspan="18" class="text-center text-secondary py-5">No applications found for the selected filters.</td>
-            </tr>
-            {% endfor %}
+        <tbody id="csTbody">
+            <tr><td colspan="18" class="text-center text-secondary py-5">Loading…</td></tr>
         </tbody>
     </table>
 </div>
 
+<div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2" id="csPagination"></div>
+
+<!-- Add Entry Modal -->
+<div class="modal fade" id="addEntryModal" tabindex="-1" aria-labelledby="addEntryModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold text-dark" id="addEntryModalLabel"><i class="bi bi-plus-circle me-2 text-primary"></i>Add Calling Sheet Entry</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="aeErrors" class="alert alert-danger py-2 small d-none"></div>
+                <form id="addEntryForm" class="row g-2">
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Date</label><input type="date" id="ae-date" class="form-control form-control-sm"></div>
+                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Client Name *</label><input type="text" id="ae-client" class="form-control form-control-sm" placeholder="Acme Corp"></div>
+                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Role *</label><input type="text" id="ae-role" class="form-control form-control-sm" placeholder="Field Sales Executive"></div>
+                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Sourcing TA</label>
+                        <select id="ae-ta" class="form-select form-select-sm" {% if not can_edit_sourcing_ta %}disabled{% endif %}></select>
+                    </div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Portal</label><input type="text" id="ae-portal" class="form-control form-control-sm" placeholder="Naukri"></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Location</label><input type="text" id="ae-location" class="form-control form-control-sm" placeholder="Mumbai"></div>
+                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Candidate Name</label><input type="text" id="ae-name" class="form-control form-control-sm" placeholder="John Doe"></div>
+                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Contact Number(s)</label><input type="text" id="ae-phone" class="form-control form-control-sm" placeholder="9876543210"></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Current CTC</label><input type="text" id="ae-current-ctc" class="form-control form-control-sm" placeholder="3 LPA / 26k"></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Expected CTC</label><input type="text" id="ae-expected-ctc" class="form-control form-control-sm" placeholder="4 LPA / 30k"></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Experience</label><input type="text" id="ae-experience" class="form-control form-control-sm" placeholder="2 years"></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Notice Period</label><input type="text" id="ae-notice" class="form-control form-control-sm" placeholder="Immediate / 15 days"></div>
+                    <div class="col-12 col-md-6"><label class="form-label small mb-1">Resume URL</label><input type="text" id="ae-resume" class="form-control form-control-sm" placeholder="https://…"></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Stage</label><select id="ae-stage" class="form-select form-select-sm"></select></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Sub-Status</label><select id="ae-sub-status" class="form-select form-select-sm"></select></div>
+                    <div class="col-12"><label class="form-label small mb-1">Remarks</label><textarea id="ae-remarks" class="form-control form-control-sm" rows="2"></textarea></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Joining Date</label><input type="date" id="ae-joining" class="form-control form-control-sm"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="aeSubmit" onclick="submitEntry()">Save Entry</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Import Summary Modal -->
 <div class="modal fade" id="importSummaryModal" tabindex="-1" aria-labelledby="importSummaryModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -211,31 +219,18 @@
 {% block extra_js %}
 <script>
     const CSRF_TOKEN = '{{ csrf_token }}';
-    const UPDATE_URL_PREFIX = '/api/v1/applications/';
     const SUB_STATUS_BY_STAGE = {{ sub_status_by_stage_json|safe }};
+    const STAGES = {{ stages_json|safe }};
+    const TAS = {{ tas_json|safe }};
+    const CURRENT_TA_ID = '{{ current_ta_id }}';
+    const CAN_EDIT_SOURCING_TA = {{ can_edit_sourcing_ta|yesno:"true,false" }};
 
-    function saveApplicationField(appId, payload) {
-        return fetch(`${UPDATE_URL_PREFIX}${appId}/update-status/`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': CSRF_TOKEN,
-            },
-            body: JSON.stringify(payload),
-        }).then(function (res) {
-            if (!res.ok) { throw new Error('Update failed'); }
-            return res.json();
-        });
-    }
-
-    function exportSheet(format) {
-        const form = document.getElementById('callingSheetFilters');
-        const params = new URLSearchParams(new FormData(form));
-        params.set('export', format);
-        window.location.href = '{% url "frontend:calling_sheet" %}' + '?' + params.toString();
-    }
-
+    const ROWS_URL = '{% url "frontend:calling_sheet_rows" %}';
+    const CREATE_URL = '{% url "frontend:calling_sheet_entry_create" %}';
     const IMPORT_URL = '{% url "frontend:calling_sheet_import" %}';
+    const PAGE_URL = '{% url "frontend:calling_sheet" %}';
+
+    let state = { page: 1, pageSize: 50 };
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)
@@ -245,17 +240,321 @@
             .replace(/"/g, '&quot;');
     }
 
+    function currentFilters() {
+        const form = document.getElementById('callingSheetFilters');
+        const params = new URLSearchParams(new FormData(form));
+        params.set('page', state.page);
+        params.set('page_size', state.pageSize);
+        return params;
+    }
+
+    function setSaveStatus(msg, type) {
+        const el = document.getElementById('saveStatus');
+        if (!msg) { el.innerHTML = ''; return; }
+        const color = type === 'error' ? 'text-danger' : (type === 'saving' ? 'text-warning' : 'text-success');
+        el.innerHTML = '<span class="' + color + ' fw-semibold">' + escapeHtml(msg) + '</span>';
+    }
+
+    function fetchRows() {
+        const tbody = document.getElementById('csTbody');
+        fetch(ROWS_URL + '?' + currentFilters().toString(), {
+            headers: { 'X-CSRFToken': CSRF_TOKEN },
+        })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                renderTable(data.results || []);
+                document.getElementById('csCount').textContent = data.count;
+                renderPagination(data);
+            })
+            .catch(function () {
+                tbody.innerHTML = '<tr><td colspan="18" class="text-center text-danger py-5">Failed to load rows.</td></tr>';
+            });
+    }
+
+    function renderPagination(data) {
+        const el = document.getElementById('csPagination');
+        if (!data.total_pages || data.total_pages <= 1) {
+            el.innerHTML = '';
+            return;
+        }
+        el.innerHTML =
+            '<button class="btn btn-outline-secondary btn-sm" ' + (data.page <= 1 ? 'disabled' : '') + ' onclick="goPage(' + (data.page - 1) + ')"><i class="bi bi-chevron-left"></i> Prev</button>' +
+            '<span class="small text-secondary mx-2">Page <span class="fw-bold">' + data.page + '</span> of ' + data.total_pages + '</span>' +
+            '<button class="btn btn-outline-secondary btn-sm" ' + (data.page >= data.total_pages ? 'disabled' : '') + ' onclick="goPage(' + (data.page + 1) + ')">Next <i class="bi bi-chevron-right"></i></button>';
+    }
+
+    function goPage(p) {
+        state.page = Math.max(1, p);
+        fetchRows();
+    }
+
+    function stageSelectHtml(selected) {
+        return STAGES.map(function (s) {
+            const sel = s.value === selected ? ' selected' : '';
+            return '<option value="' + escapeHtml(s.value) + '"' + sel + '>' + escapeHtml(s.label) + '</option>';
+        }).join('');
+    }
+
+    function subStatusSelectHtml(stage, selected) {
+        const subs = SUB_STATUS_BY_STAGE[stage] || [];
+        return subs.map(function (s) {
+            const sel = s.value === selected ? ' selected' : '';
+            return '<option value="' + escapeHtml(s.value) + '"' + sel + '>' + escapeHtml(s.label) + '</option>';
+        }).join('');
+    }
+
+    function taSelectHtml(selected, id) {
+        return TAS.map(function (t) {
+            const sel = t.id === selected ? ' selected' : '';
+            return '<option value="' + escapeHtml(t.id) + '"' + sel + '>' + escapeHtml(t.name) + '</option>';
+        }).join('');
+    }
+
+    function editableInput(appId, field, value, extraClass) {
+        return '<input type="text" class="form-control form-control-sm cs-edit ' + (extraClass || '') + '" data-app-id="' + escapeHtml(appId) + '" data-field="' + escapeHtml(field) + '" data-prev="' + escapeHtml(value || '') + '" value="' + escapeHtml(value || '') + '">';
+    }
+
+    function renderTable(rows) {
+        const tbody = document.getElementById('csTbody');
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="18" class="text-center text-secondary py-5">No applications found for the selected filters.</td></tr>';
+            return;
+        }
+        let html = '';
+        rows.forEach(function (row) {
+            const audit = 'Created by ' + (row.created_by_name || '—') + ' · Updated by ' + (row.updated_by_name || '—') + (row.updated_at ? ' at ' + row.updated_at.replace('T', ' ') : '');
+            const nameCell = editableInput(row.id, 'candidate_name', row.candidate_name)
+                + (row.candidate_id ? ' <a href="/candidates/' + escapeHtml(row.candidate_id) + '/" target="_blank" title="Open profile"><i class="bi bi-box-arrow-up-right text-primary"></i></a>' : '');
+
+            let taCell;
+            if (CAN_EDIT_SOURCING_TA) {
+                taCell = '<select class="form-select form-select-sm cs-edit" data-app-id="' + escapeHtml(row.id) + '" data-field="sourcing_ta_id" data-prev="' + escapeHtml(row.sourcing_ta_id || '') + '">'
+                    + taSelectHtml(row.sourcing_ta_id, row.id) + '</select>';
+            } else {
+                taCell = '<span class="small">' + escapeHtml(row.sourcing_ta) + '</span>';
+            }
+
+            html += '<tr data-app-id="' + escapeHtml(row.id) + '" title="' + escapeHtml(audit) + '">'
+                + '<td>' + escapeHtml(row.date) + '</td>'
+                + '<td>' + escapeHtml(row.client_name) + '</td>'
+                + '<td>' + escapeHtml(row.role) + '</td>'
+                + '<td>' + taCell + '</td>'
+                + '<td>' + editableInput(row.id, 'portal', row.portal) + '</td>'
+                + '<td>' + editableInput(row.id, 'location', row.location) + '</td>'
+                + '<td>' + nameCell + '</td>'
+                + '<td>' + editableInput(row.id, 'contact_number', row.phone) + '</td>'
+                + '<td>' + editableInput(row.id, 'current_ctc', row.current_ctc) + '</td>'
+                + '<td>' + editableInput(row.id, 'expected_ctc', row.expected_ctc) + '</td>'
+                + '<td>' + editableInput(row.id, 'experience', row.experience) + '</td>'
+                + '<td>' + editableInput(row.id, 'notice_period', row.notice_period) + '</td>'
+                + '<td>' + escapeHtml(row.screening_ta || '—') + '</td>'
+                + '<td><select class="form-select form-select-sm cs-edit cs-stage" data-app-id="' + escapeHtml(row.id) + '" data-field="stage" data-prev="' + escapeHtml(row.stage) + '">' + stageSelectHtml(row.stage) + '</select></td>'
+                + '<td><select class="form-select form-select-sm cs-edit cs-sub-status" data-app-id="' + escapeHtml(row.id) + '" data-field="sub_status" data-prev="' + escapeHtml(row.sub_status) + '">' + subStatusSelectHtml(row.stage, row.sub_status) + '</select></td>'
+                + '<td><input type="text" class="form-control form-control-sm cs-edit" style="min-width:140px;" data-app-id="' + escapeHtml(row.id) + '" data-field="reason" data-prev="' + escapeHtml(row.reason || '') + '" value="' + escapeHtml(row.reason || '') + '" placeholder="Add remark"></td>'
+                + '<td>' + (row.interview_status ? '<span class="stage-badge bg-primary-subtle text-primary">' + escapeHtml(row.interview_status) + '</span>' : '—') + '</td>'
+                + '<td><input type="date" class="form-control form-control-sm cs-edit" data-app-id="' + escapeHtml(row.id) + '" data-field="joining_date" data-prev="' + escapeHtml(row.joining_date || '') + '" value="' + escapeHtml(row.joining_date || '') + '"></td>'
+                + '</tr>';
+        });
+        tbody.innerHTML = html;
+        bindInlineEditors();
+    }
+
+    function bindInlineEditors() {
+        document.querySelectorAll('.cs-edit').forEach(function (el) {
+            if (el.dataset.bound) { return; }
+            el.dataset.bound = '1';
+            el.addEventListener('change', function () {
+                const appId = this.dataset.appId;
+                const field = this.dataset.field;
+                const prev = this.dataset.prev;
+                const value = this.value;
+
+                if (field === 'stage') {
+                    const firstSub = (SUB_STATUS_BY_STAGE[value] || [])[0]?.value || '';
+                    const subSel = this.closest('tr').querySelector('.cs-sub-status');
+                    subSel.innerHTML = subStatusSelectHtml(value, firstSub);
+                    subSel.value = firstSub;
+                    subSel.dataset.prev = firstSub;
+                    saveField(appId, { stage: value, sub_status: firstSub }, this, prev);
+                    return;
+                }
+
+                const payload = {};
+                payload[field] = value === '' ? null : value;
+                saveField(appId, payload, this, prev);
+            });
+        });
+    }
+
+    function saveField(appId, payload, el, prev) {
+        el.classList.add('cs-saving');
+        setSaveStatus('Saving…', 'saving');
+
+        fetch(CREATE_URL + appId + '/', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify(payload),
+        })
+            .then(function (res) {
+                return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+            })
+            .then(function (result) {
+                el.classList.remove('cs-saving');
+                if (!result.ok || result.data.status === 'error') {
+                    revertControl(el, prev);
+                    el.classList.add('cs-error');
+                    setTimeout(function () { el.classList.remove('cs-error'); }, 1500);
+                    const err = (result.data.errors && JSON.stringify(result.data.errors)) || result.data.error || 'Failed to save.';
+                    setSaveStatus('Error', 'error');
+                    if (typeof showToast === 'function') { showToast(err, 'danger'); }
+                    return;
+                }
+                el.dataset.prev = el.value;
+                el.classList.add('cs-saved');
+                setTimeout(function () { el.classList.remove('cs-saved'); }, 1500);
+                setSaveStatus('Saved ✓', 'success');
+                setTimeout(function () { setSaveStatus(''); }, 1800);
+                if (result.data.row && result.data.row.updated_by_name) {
+                    if (typeof showToast === 'function') { showToast('Saved', 'success'); }
+                }
+            })
+            .catch(function () {
+                el.classList.remove('cs-saving');
+                revertControl(el, prev);
+                el.classList.add('cs-error');
+                setTimeout(function () { el.classList.remove('cs-error'); }, 1500);
+                setSaveStatus('Error', 'error');
+                if (typeof showToast === 'function') { showToast('Network error while saving.', 'danger'); }
+            });
+    }
+
+    function revertControl(el, prev) {
+        if (el.tagName === 'SELECT') {
+            if (Array.from(el.options).some(function (o) { return o.value === prev; })) {
+                el.value = prev;
+            }
+        } else {
+            el.value = prev || '';
+        }
+    }
+
+    // ------------------------------------------------------------ Add Entry
+    function openAddEntry() {
+        const modal = new bootstrap.Modal(document.getElementById('addEntryModal'));
+        document.getElementById('aeErrors').classList.add('d-none');
+        document.getElementById('addEntryForm').reset();
+        document.getElementById('ae-date').value = new Date().toISOString().slice(0, 10);
+        populateStageSelects();
+        modal.show();
+    }
+
+    function populateStageSelects() {
+        const stageSel = document.getElementById('ae-stage');
+        stageSel.innerHTML = stageSelectHtml('SOURCED');
+        stageSel.value = 'SOURCED';
+        document.getElementById('ae-sub-status').innerHTML = subStatusSelectHtml('SOURCED', 'NEW');
+        document.getElementById('ae-ta').innerHTML = taSelectHtml(CURRENT_TA_ID);
+        document.getElementById('ae-ta').value = CURRENT_TA_ID;
+    }
+
+    function renderFieldErrors(errors) {
+        const box = document.getElementById('aeErrors');
+        if (!errors || !Object.keys(errors).length) { box.classList.add('d-none'); return; }
+        let html = '<strong>Please fix the following:</strong><ul class="mb-0 mt-1">';
+        Object.keys(errors).forEach(function (key) {
+            const val = Array.isArray(errors[key]) ? errors[key].join(', ') : errors[key];
+            html += '<li>' + escapeHtml(key + ': ' + val) + '</li>';
+        });
+        html += '</ul>';
+        box.innerHTML = html;
+        box.classList.remove('d-none');
+    }
+
+    function submitEntry() {
+        const payload = {
+            date: document.getElementById('ae-date').value || null,
+            client_name: document.getElementById('ae-client').value,
+            role: document.getElementById('ae-role').value,
+            sourcing_ta_id: CAN_EDIT_SOURCING_TA ? (document.getElementById('ae-ta').value || null) : null,
+            portal: document.getElementById('ae-portal').value,
+            location: document.getElementById('ae-location').value,
+            candidate_name: document.getElementById('ae-name').value,
+            contact_number: document.getElementById('ae-phone').value,
+            current_ctc: document.getElementById('ae-current-ctc').value,
+            expected_ctc: document.getElementById('ae-expected-ctc').value,
+            experience: document.getElementById('ae-experience').value,
+            notice_period: document.getElementById('ae-notice').value,
+            resume_url: document.getElementById('ae-resume').value,
+            stage: document.getElementById('ae-stage').value || 'SOURCED',
+            sub_status: document.getElementById('ae-sub-status').value || null,
+            remarks: document.getElementById('ae-remarks').value,
+            joining_date: document.getElementById('ae-joining').value || null,
+        };
+
+        const btn = document.getElementById('aeSubmit');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…';
+
+        fetch(CREATE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify(payload),
+        })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
+            .then(function (result) {
+                btn.disabled = false;
+                btn.innerHTML = 'Save Entry';
+                if (result.ok && result.data.status === 'success') {
+                    bootstrap.Modal.getInstance(document.getElementById('addEntryModal')).hide();
+                    if (typeof showToast === 'function') { showToast('Entry added', 'success'); }
+                    state.page = 1;
+                    fetchRows();
+                    return;
+                }
+                if (result.status === 409) {
+                    renderFieldErrors(result.data.errors || { contact_number: [result.data.error] });
+                    return;
+                }
+                renderFieldErrors(result.data.errors || { form: [result.data.error || 'Failed to add entry.'] });
+            })
+            .catch(function () {
+                btn.disabled = false;
+                btn.innerHTML = 'Save Entry';
+                renderFieldErrors({ form: ['Network error while saving.'] });
+            });
+    }
+
+    document.getElementById('ae-stage').addEventListener('change', function () {
+        const firstSub = (SUB_STATUS_BY_STAGE[this.value] || [])[0]?.value || '';
+        document.getElementById('ae-sub-status').innerHTML = subStatusSelectHtml(this.value, firstSub);
+    });
+
+    // ------------------------------------------------------------- Filters
+    document.getElementById('callingSheetFilters').addEventListener('submit', function (e) {
+        e.preventDefault();
+        state.page = 1;
+        fetchRows();
+    });
+
+    function exportSheet(format) {
+        const form = document.getElementById('callingSheetFilters');
+        const params = new URLSearchParams(new FormData(form));
+        params.set('export', format);
+        window.location.href = PAGE_URL + '?' + params.toString();
+    }
+
+    // --------------------------------------------------------------- Import
+    function escapeImportHtml(value) {
+        return escapeHtml(value);
+    }
+
     function renderImportError(message) {
-        const body = document.getElementById('importSummaryBody');
-        body.innerHTML =
-            '<div class="text-center py-4">' +
-            '<i class="bi bi-exclamation-circle text-danger fs-2"></i>' +
-            '<p class="text-danger fw-semibold mt-2 mb-0">' + escapeHtml(message) + '</p>' +
-            '</div>';
+        document.getElementById('importSummaryBody').innerHTML =
+            '<div class="text-center py-4"><i class="bi bi-exclamation-circle text-danger fs-2"></i>' +
+            '<p class="text-danger fw-semibold mt-2 mb-0">' + escapeImportHtml(message) + '</p></div>';
     }
 
     function renderImportSummary(summary, errorDetails) {
-        const body = document.getElementById('importSummaryBody');
         const cards = [
             { label: 'Created', value: summary.created, color: 'success' },
             { label: 'Updated', value: summary.updated, color: 'primary' },
@@ -264,36 +563,26 @@
         ];
         let html = '<div class="row g-2 mb-3">';
         cards.forEach(function (c) {
-            html +=
-                '<div class="col-6">' +
-                '<div class="border rounded-3 p-3 text-center">' +
+            html += '<div class="col-6"><div class="border rounded-3 p-3 text-center">' +
                 '<div class="fs-3 fw-bold text-' + c.color + '">' + c.value + '</div>' +
-                '<div class="text-secondary small text-uppercase">' + c.label + '</div>' +
-                '</div></div>';
+                '<div class="text-secondary small text-uppercase">' + c.label + '</div></div></div>';
         });
         html += '</div>';
-
         html += '<div class="text-secondary small mb-1">' + summary.total_rows + ' rows processed</div>';
-        html +=
-            '<ul class="list-unstyled small mb-0">' +
-            '<li>Candidates: <span class="fw-semibold">' + summary.candidates_created + ' created</span> / ' + summary.candidates_matched + ' matched</li>' +
-            '<li>Applications: <span class="fw-semibold">' + summary.applications_created + ' created</span> / ' + summary.applications_updated + ' updated / ' + summary.applications_unchanged + ' unchanged</li>' +
-            '<li>Clients: ' + summary.clients_created + ' created &middot; Jobs: ' + summary.jobs_created + ' created</li>' +
-            '<li>Skipped: ' + summary.skipped_rows + ' &middot; No role: ' + summary.rows_without_role + '</li>' +
+        html += '<ul class="list-unstyled small mb-0">' +
+            '<li>Candidates: ' + summary.candidates_created + ' created / ' + summary.candidates_matched + ' matched</li>' +
+            '<li>Applications: ' + summary.applications_created + ' created / ' + summary.applications_updated + ' updated / ' + summary.applications_unchanged + ' unchanged</li>' +
+            '<li>Clients: ' + summary.clients_created + ' created · Jobs: ' + summary.jobs_created + ' created</li>' +
             '</ul>';
-
         if (summary.errors > 0) {
             html += '<div class="alert alert-warning py-2 px-3 small mt-3 mb-0">' + summary.errors + ' row(s) failed.</div>';
         }
         if (errorDetails && errorDetails.length) {
-            html += '<div class="mt-2"><div class="small text-secondary mb-1">Details</div><ul class="list-unstyled small mb-0" style="max-height: 150px; overflow: auto;">';
-            errorDetails.forEach(function (e) {
-                html += '<li class="text-danger">' + escapeHtml(e) + '</li>';
-            });
+            html += '<div class="mt-2"><div class="small text-secondary mb-1">Details</div><ul class="list-unstyled small mb-0" style="max-height:150px;overflow:auto;">';
+            errorDetails.forEach(function (e) { html += '<li class="text-danger">' + escapeImportHtml(e) + '</li>'; });
             html += '</ul></div>';
         }
-
-        body.innerHTML = html;
+        document.getElementById('importSummaryBody').innerHTML = html;
     }
 
     function importSheet(file) {
@@ -301,24 +590,17 @@
         const fd = new FormData();
         fd.append('file', file);
 
-        const body = document.getElementById('importSummaryBody');
-        body.innerHTML =
-            '<div class="text-center py-4">' +
-            '<div class="spinner-border text-primary" role="status"></div>' +
-            '<p class="text-secondary mt-2 mb-0">Importing your sheet&hellip;</p>' +
-            '</div>';
-
-        const modal = new bootstrap.Modal(document.getElementById('importSummaryModal'));
-        modal.show();
+        document.getElementById('importSummaryBody').innerHTML =
+            '<div class="text-center py-4"><div class="spinner-border text-primary"></div>' +
+            '<p class="text-secondary mt-2 mb-0">Importing your sheet…</p></div>';
+        new bootstrap.Modal(document.getElementById('importSummaryModal')).show();
 
         fetch(IMPORT_URL, {
             method: 'POST',
             headers: { 'X-CSRFToken': CSRF_TOKEN },
             body: fd,
         })
-            .then(function (res) {
-                return res.json().then(function (data) { return { ok: res.ok, data: data }; });
-            })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
             .then(function (result) {
                 if (!result.ok || result.data.status === 'error') {
                     renderImportError(result.data.error || 'Import failed.');
@@ -326,68 +608,16 @@
                 }
                 renderImportSummary(result.data.summary, result.data.error_details);
             })
-            .catch(function (err) {
-                renderImportError(err.message || 'Import failed.');
-            })
-            .finally(function () {
-                document.getElementById('callingSheetImportFile').value = '';
-            });
+            .catch(function (err) { renderImportError(err.message || 'Import failed.'); })
+            .finally(function () { document.getElementById('callingSheetImportFile').value = ''; });
     }
 
     document.addEventListener('DOMContentLoaded', function () {
         const importFileInput = document.getElementById('callingSheetImportFile');
         if (importFileInput) {
-            importFileInput.addEventListener('change', function () {
-                importSheet(this.files[0]);
-            });
+            importFileInput.addEventListener('change', function () { importSheet(this.files[0]); });
         }
-
-        document.querySelectorAll('.cs-stage').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-                const appId = this.dataset.appId;
-                const newStage = this.value;
-                const row = this.closest('tr');
-                const subSel = row.querySelector('.cs-sub-status');
-                const options = SUB_STATUS_BY_STAGE[newStage] || [];
-                subSel.innerHTML = options.map(function (o) {
-                    return `<option value="${o.value}">${o.label}</option>`;
-                }).join('');
-                const firstSub = options.length ? options[0].value : '';
-                subSel.value = firstSub;
-                saveApplicationField(appId, { stage: newStage, sub_status: firstSub })
-                    .then(function () { showToast('Stage updated', 'success'); })
-                    .catch(function () { showToast('Failed to update stage', 'danger'); });
-            });
-        });
-
-        document.querySelectorAll('.cs-sub-status').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-                const appId = this.dataset.appId;
-                saveApplicationField(appId, { sub_status: this.value })
-                    .then(function () { showToast('Sub-status updated', 'success'); })
-                    .catch(function () { showToast('Failed to update sub-status', 'danger'); });
-            });
-        });
-
-        document.querySelectorAll('.cs-reason').forEach(function (input) {
-            input.addEventListener('change', function () {
-                const appId = this.dataset.appId;
-                const value = this.value;
-                saveApplicationField(appId, { reason: value, remarks: value })
-                    .then(function () { showToast('Remark saved', 'success'); })
-                    .catch(function () { showToast('Failed to save remark', 'danger'); });
-            });
-        });
-
-        document.querySelectorAll('.cs-joining-date').forEach(function (input) {
-            input.addEventListener('change', function () {
-                const appId = this.dataset.appId;
-                const value = this.value ? this.value : null;
-                saveApplicationField(appId, { expected_joining_date: value })
-                    .then(function () { showToast('Joining date saved', 'success'); })
-                    .catch(function () { showToast('Failed to save joining date', 'danger'); });
-            });
-        });
+        fetchRows();
     });
 </script>
 {% endblock %}

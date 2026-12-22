@@ -6216,91 +6216,198 @@ CALLING_SHEET_COLUMNS = [
 ]
 
 
-class CallingSheetView(RecruiterRequiredMixin, TemplateView):
-    """
-    Live, spreadsheet-style "Calling Sheet" for recruiters.
-
-    Displays every Application as a compact row with inline-editable Stage,
-    Sub-Status, Remark / Reason and Joining Date (saved via the existing
-    ``/api/v1/applications/{pk}/update-status/`` endpoint), plus quick filters
-    and CSV / Excel export.
-    """
-    template_name = "calling_sheet.html"
-
-    def _base_qs(self, user):
-        return (
-            get_tenant_applications_qs(user)
-            .select_related(
-                "candidate",
-                "candidate__user",
-                "job",
-                "job__client",
-                "job__company",
-                "recruiter",
-            )
-            .prefetch_related(
-                Prefetch(
-                    "status_history",
-                    queryset=ApplicationStatusHistory.objects.order_by("-created_at"),
-                )
+def _calling_sheet_base_qs(user):
+    return (
+        get_tenant_applications_qs(user)
+        .select_related(
+            "candidate",
+            "candidate__user",
+            "job",
+            "job__client",
+            "job__company",
+            "recruiter",
+        )
+        .prefetch_related(
+            Prefetch(
+                "status_history",
+                queryset=ApplicationStatusHistory.objects.order_by("-created_at"),
             )
         )
+    )
 
-    def _filtered_qs(self, user):
-        qs = self._base_qs(user)
-        params = self.request.GET
 
-        q = (params.get("q") or "").strip()
-        if q:
-            qs = qs.filter(
-                Q(candidate__full_name__icontains=q)
-                | Q(candidate__user__phone_number__icontains=q)
-            )
+def _calling_sheet_parse_date(value):
+    if not value:
+        return None
+    value = (value or "").strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    return None
 
-        client_id = params.get("client")
-        if client_id:
-            qs = qs.filter(job__client_id=client_id)
 
-        role = (params.get("role") or "").strip()
-        if role:
-            qs = qs.filter(job__title__iexact=role)
+def _calling_sheet_filtered_qs(user, params):
+    qs = _calling_sheet_base_qs(user)
 
-        ta = params.get("ta")
-        if ta:
-            qs = qs.filter(recruiter_id=ta)
+    q = (params.get("q") or "").strip()
+    if q:
+        qs = qs.filter(
+            Q(candidate__full_name__icontains=q)
+            | Q(candidate__user__phone_number__icontains=q)
+        )
 
-        stage = params.get("stage")
-        if stage:
-            qs = qs.filter(recruitment_stage=stage)
+    client_id = params.get("client")
+    if client_id:
+        qs = qs.filter(job__client_id=client_id)
 
-        date_from = self._parse_date(params.get("date_from"))
-        if date_from:
-            qs = qs.filter(created_at__date__gte=date_from)
+    role = (params.get("role") or "").strip()
+    if role:
+        qs = qs.filter(job__title__iexact=role)
 
-        date_to = self._parse_date(params.get("date_to"))
-        if date_to:
-            qs = qs.filter(created_at__date__lte=date_to)
+    ta = params.get("ta")
+    if ta:
+        qs = qs.filter(recruiter_id=ta)
 
-        return qs.order_by("-created_at")
+    stage = params.get("stage")
+    if stage:
+        qs = qs.filter(recruitment_stage=stage)
+
+    date_from = _calling_sheet_parse_date(params.get("date_from"))
+    if date_from:
+        qs = qs.filter(created_at__date__gte=date_from)
+
+    date_to = _calling_sheet_parse_date(params.get("date_to"))
+    if date_to:
+        qs = qs.filter(created_at__date__lte=date_to)
+
+    return qs.order_by("-created_at")
+
+
+def _calling_sheet_sub_status_map():
+    data = {}
+    for stage, subs in Application.RECRUITMENT_SUB_STATUS_BY_STAGE.items():
+        data[str(stage)] = [
+            {"value": str(s), "label": str(Application.RecruitmentSubStatus(s).label)}
+            for s in subs
+        ]
+    return data
+
+
+def _calling_sheet_client_options(user):
+    qs = get_tenant_applications_qs(user)
+    return [
+        {"id": str(item["job__client_id"]), "name": item["job__client__company_name"]}
+        for item in qs.values("job__client_id", "job__client__company_name")
+        .order_by("job__client__company_name")
+        .distinct()
+        if item["job__client_id"] and item["job__client__company_name"]
+    ]
+
+
+def _calling_sheet_role_options(user):
+    qs = get_tenant_applications_qs(user)
+    return [
+        item["job__title"]
+        for item in qs.values("job__title").order_by("job__title").distinct()
+        if item["job__title"]
+    ]
+
+
+def _calling_sheet_ta_options(user):
+    qs = get_tenant_applications_qs(user)
+    result = []
+    seen = set()
+
+    # Always include the current user so they appear even with no applications yet.
+    result.append({"id": str(user.id), "name": (user.get_full_name() or "").strip() or user.email})
+    seen.add(user.id)
+
+    for item in qs.values(
+        "recruiter_id",
+        "recruiter__first_name",
+        "recruiter__last_name",
+        "recruiter__email",
+    ).order_by("recruiter__first_name"):
+        rid = item["recruiter_id"]
+        if not rid or rid in seen:
+            continue
+        seen.add(rid)
+        first = item["recruiter__first_name"] or ""
+        last = item["recruiter__last_name"] or ""
+        name = f"{first} {last}".strip() or (item["recruiter__email"] or "")
+        result.append({"id": str(rid), "name": name})
+    return result
+
+
+def _calling_sheet_export_csv(rows):
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="calling_sheet.csv"'
+    writer = csv.writer(response)
+    writer.writerow([label for _, label in CALLING_SHEET_COLUMNS])
+    for row in rows:
+        writer.writerow([row.get(key, "") for key, _ in CALLING_SHEET_COLUMNS])
+    return response
+
+
+def _calling_sheet_export_xlsx(rows):
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Calling Sheet"
+    ws.append([label for _, label in CALLING_SHEET_COLUMNS])
+    for row in rows:
+        ws.append([row.get(key, "") for key, _ in CALLING_SHEET_COLUMNS])
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    response = HttpResponse(
+        buffer.getvalue(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = 'attachment; filename="calling_sheet.xlsx"'
+    return response
+
+
+def _calling_sheet_json_body(request):
+    try:
+        return json.loads(request.body or b"{}")
+    except (ValueError, TypeError):
+        return None
+
+
+class CallingSheetView(RecruiterRequiredMixin, TemplateView):
+    """Live, spreadsheet-style "Calling Sheet" rendered client-side via a JSON API."""
+
+    template_name = "calling_sheet.html"
 
     def get(self, request, *args, **kwargs):
         user = request.user
-        rows = self._build_rows(self._filtered_qs(user))
+        from services.calling_sheet_service import build_row, is_calling_sheet_manager
 
         export = request.GET.get("export")
-        if export == "csv":
-            return self._export_csv(rows)
-        if export == "xlsx":
-            return self._export_xlsx(rows)
+        if export in ("csv", "xlsx"):
+            rows = [build_row(app) for app in _calling_sheet_filtered_qs(user, request.GET)]
+            if export == "csv":
+                return _calling_sheet_export_csv(rows)
+            return _calling_sheet_export_xlsx(rows)
 
+        stages = [{"value": v, "label": str(l)} for v, l in Application.RecruitmentStage.choices]
+        tas = _calling_sheet_ta_options(user)
         context = {
-            "rows": rows,
-            "total_count": len(rows),
-            "stages": [{"value": v, "label": str(l)} for v, l in Application.RecruitmentStage.choices],
-            "sub_status_by_stage_json": self._sub_status_by_stage_json(),
-            "clients": self._client_options(user),
-            "roles": self._role_options(user),
-            "tas": self._ta_options(user),
+            "can_import": is_calling_sheet_manager(user),
+            "can_edit_sourcing_ta": is_calling_sheet_manager(user),
+            "stages": stages,
+            "sub_status_by_stage_json": json.dumps(_calling_sheet_sub_status_map()),
+            "clients": _calling_sheet_client_options(user),
+            "roles": _calling_sheet_role_options(user),
+            "tas": tas,
+            "stages_json": json.dumps(stages),
+            "tas_json": json.dumps(tas),
+            "current_ta_id": str(user.id),
             "filters": {
                 "q": request.GET.get("q", ""),
                 "client": request.GET.get("client", ""),
@@ -6313,213 +6420,136 @@ class CallingSheetView(RecruiterRequiredMixin, TemplateView):
         }
         return render(request, self.template_name, context)
 
-    # ------------------------------------------------------------- helpers
-    def _parse_date(self, value):
-        if not value:
-            return None
-        value = (value or "").strip()
-        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
-            try:
-                return datetime.strptime(value, fmt).date()
-            except ValueError:
-                continue
-        return None
 
-    def _sub_status_by_stage_json(self):
-        data = {}
-        for stage, subs in Application.RECRUITMENT_SUB_STATUS_BY_STAGE.items():
-            data[str(stage)] = [
-                {"value": str(s), "label": str(Application.RecruitmentSubStatus(s).label)}
-                for s in subs
-            ]
-        return json.dumps(data)
+class CallingSheetRowsAPIView(RecruiterRequiredMixin, View):
+    """Paginated JSON rows for the Calling Sheet table."""
 
-    def _client_options(self, user):
-        qs = get_tenant_applications_qs(user)
-        return [
-            {"id": str(item["job__client_id"]), "name": item["job__client__company_name"]}
-            for item in qs.values("job__client_id", "job__client__company_name")
-            .order_by("job__client__company_name")
-            .distinct()
-            if item["job__client_id"] and item["job__client__company_name"]
-        ]
+    def get(self, request, *args, **kwargs):
+        from django.core.paginator import Paginator
 
-    def _role_options(self, user):
-        qs = get_tenant_applications_qs(user)
-        return [
-            item["job__title"]
-            for item in qs.values("job__title").order_by("job__title").distinct()
-            if item["job__title"]
-        ]
+        from services.calling_sheet_service import build_row
 
-    def _ta_options(self, user):
-        qs = get_tenant_applications_qs(user)
-        result = []
-        seen = set()
-        for item in qs.values(
-            "recruiter_id",
-            "recruiter__first_name",
-            "recruiter__last_name",
-            "recruiter__email",
-        ).order_by("recruiter__first_name"):
-            rid = item["recruiter_id"]
-            if not rid or rid in seen:
-                continue
-            seen.add(rid)
-            first = item["recruiter__first_name"] or ""
-            last = item["recruiter__last_name"] or ""
-            name = f"{first} {last}".strip() or (item["recruiter__email"] or "")
-            result.append({"id": str(rid), "name": name})
-        return result
+        qs = _calling_sheet_filtered_qs(request.user, request.GET)
 
-    def _build_rows(self, qs):
-        stage_labels = {v: str(l) for v, l in Application.RecruitmentStage.choices}
-        sub_labels = {v: str(l) for v, l in Application.RecruitmentSubStatus.choices}
-
-        rows = []
-        for app in qs:
-            candidate = app.candidate
-            user_obj = candidate.user if candidate else None
-            job = app.job
-            client = job.client if job else None
-
-            candidate_name = ""
-            if candidate is not None:
-                candidate_name = (candidate.full_name or "") or (user_obj.email if user_obj else "")
-
-            sourcing_ta = ""
-            if app.recruiter:
-                sourcing_ta = (app.recruiter.get_full_name() or "").strip() or app.recruiter.email
-
-            screening_ta = ""
-            for hist in app.status_history.all():
-                actor = hist.updated_by or hist.created_by
-                if actor is not None:
-                    screening_ta = (actor.get_full_name() or "").strip() or actor.email
-                    break
-
-            stage = app.recruitment_stage or Application.RecruitmentStage.SOURCED
-            sub_status = app.sub_status or ""
-
-            rows.append({
-                "id": str(app.id),
-                "date": app.created_at.strftime("%Y-%m-%d") if app.created_at else "",
-                "client_name": (client.company_name if client else (job.display_company if job else "")) or "",
-                "role": job.title if job else "",
-                "sourcing_ta": sourcing_ta,
-                "portal": (candidate.source if candidate else "") or "",
-                "location": (candidate.location if candidate else "") or "",
-                "candidate_id": str(candidate.id) if candidate else "",
-                "candidate_name": candidate_name,
-                "phone": (user_obj.phone_number if user_obj else "") or "",
-                "current_ctc": self._ctc(candidate.current_salary if candidate else None, app.current_ctc),
-                "expected_ctc": self._ctc(candidate.expected_salary if candidate else None, app.expected_ctc),
-                "experience": self._experience(candidate.total_experience if candidate else None, app.total_experience),
-                "notice_period": self._notice(candidate, app),
-                "screening_ta": screening_ta,
-                "stage": stage,
-                "sub_status": sub_status,
-                "stage_label": stage_labels.get(stage, stage),
-                "sub_status_label": sub_labels.get(sub_status, sub_status),
-                "sub_status_options": self._sub_status_options(stage),
-                "reason": app.reason or "",
-                "interview_status": self._interview_status(stage, sub_status, sub_labels),
-                "joining_date": app.expected_joining_date.strftime("%Y-%m-%d") if app.expected_joining_date else "",
-            })
-        return rows
-
-    def _sub_status_options(self, stage):
-        subs = Application.RECRUITMENT_SUB_STATUS_BY_STAGE.get(stage, [])
-        return [{"value": str(s), "label": str(Application.RecruitmentSubStatus(s).label)} for s in subs]
-
-    def _pick_num(self, *values):
-        for value in values:
-            if value is None or value == "":
-                continue
-            try:
-                if float(value) == 0:
-                    continue
-            except (TypeError, ValueError):
-                continue
-            return value
-        return None
-
-    def _ctc(self, candidate_val, app_val):
-        val = self._pick_num(candidate_val, app_val)
-        if val is None:
-            return ""
-        from utils.salary_formatter import format_salary_lpa
-        return format_salary_lpa(val)
-
-    def _experience(self, candidate_val, app_val):
-        val = self._pick_num(candidate_val, app_val)
-        if val is None:
-            return ""
-        return f"{val} yrs"
-
-    def _notice(self, candidate, app):
-        val = None
-        is_immediate = False
-        if candidate is not None and candidate.notice_period is not None:
-            val = candidate.notice_period
-            is_immediate = candidate.is_immediate_joiner
-        elif app.notice_period is not None:
-            val = app.notice_period
-            is_immediate = app.is_immediate_joiner
-        if val is None:
-            return ""
         try:
-            n = int(val)
+            page_size = int(request.GET.get("page_size", 50))
         except (TypeError, ValueError):
-            return ""
-        if n == 0 or is_immediate:
-            return "Immediate"
-        return f"{n} Days"
+            page_size = 50
+        page_size = max(1, min(page_size, 200))
 
-    def _interview_status(self, stage, sub_status, sub_labels):
-        if stage in (
-            Application.RecruitmentStage.INTERVIEW_PROCESS,
-            Application.RecruitmentStage.FINAL_DECISION,
-        ):
-            return sub_labels.get(sub_status, sub_status)
-        return ""
+        try:
+            page = int(request.GET.get("page", 1))
+        except (TypeError, ValueError):
+            page = 1
 
-    def _export_csv(self, rows):
-        response = HttpResponse(content_type="text/csv")
-        response["Content-Disposition"] = 'attachment; filename="calling_sheet.csv"'
-        writer = csv.writer(response)
-        writer.writerow([label for _, label in CALLING_SHEET_COLUMNS])
-        for row in rows:
-            writer.writerow([row.get(key, "") for key, _ in CALLING_SHEET_COLUMNS])
-        return response
+        paginator = Paginator(qs, page_size)
+        try:
+            page_obj = paginator.page(page)
+        except Exception:
+            page_obj = paginator.page(1)
+            page = 1
 
-    def _export_xlsx(self, rows):
-        import openpyxl
+        results = [build_row(app) for app in page_obj.object_list]
+        return JsonResponse({
+            "count": paginator.count,
+            "total_pages": paginator.num_pages,
+            "page": page,
+            "page_size": page_size,
+            "results": results,
+        })
 
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = "Calling Sheet"
-        ws.append([label for _, label in CALLING_SHEET_COLUMNS])
-        for row in rows:
-            ws.append([row.get(key, "") for key, _ in CALLING_SHEET_COLUMNS])
 
-        buffer = io.BytesIO()
-        wb.save(buffer)
-        buffer.seek(0)
-        response = HttpResponse(
-            buffer.getvalue(),
-            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
-        response["Content-Disposition"] = 'attachment; filename="calling_sheet.xlsx"'
-        return response
+class CallingSheetOptionsAPIView(RecruiterRequiredMixin, View):
+    """Dropdown / filter options for the Calling Sheet UI."""
+
+    def get(self, request, *args, **kwargs):
+        return JsonResponse({
+            "stages": [{"value": v, "label": str(l)} for v, l in Application.RecruitmentStage.choices],
+            "sub_status_by_stage": _calling_sheet_sub_status_map(),
+            "clients": _calling_sheet_client_options(request.user),
+            "roles": _calling_sheet_role_options(request.user),
+            "tas": _calling_sheet_ta_options(request.user),
+        })
+
+
+class CallingSheetEntryCreateView(RecruiterRequiredMixin, View):
+    """POST: add a new Calling Sheet entry."""
+
+    def post(self, request, *args, **kwargs):
+        from services.calling_sheet_service import CallingSheetValidationError, create_entry
+        from apps.core.calling_sheet_serializers import CallingSheetEntrySerializer
+
+        body = _calling_sheet_json_body(request)
+        if body is None:
+            return JsonResponse({"status": "error", "error": "Invalid JSON body."}, status=400)
+
+        serializer = CallingSheetEntrySerializer(data=body)
+        if not serializer.is_valid():
+            return JsonResponse({"status": "error", "errors": serializer.errors}, status=400)
+
+        try:
+            row = create_entry(serializer.validated_data, request.user)
+        except CallingSheetValidationError as exc:
+            payload = {"status": "error", "error": exc.message}
+            if exc.field_errors:
+                payload["errors"] = exc.field_errors
+            if exc.code:
+                payload["code"] = exc.code
+            if exc.extra:
+                payload["extra"] = exc.extra
+            return JsonResponse(payload, status=exc.status)
+
+        return JsonResponse({"status": "success", "row": row}, status=201)
+
+
+class CallingSheetEntryUpdateView(RecruiterRequiredMixin, View):
+    """PATCH: inline-update an existing Calling Sheet entry."""
+
+    def patch(self, request, *args, **kwargs):
+        from services.calling_sheet_service import CallingSheetValidationError, update_entry
+        from apps.core.calling_sheet_serializers import CallingSheetUpdateSerializer
+
+        application = get_tenant_applications_qs(request.user).filter(id=kwargs["pk"]).first()
+        if application is None:
+            return JsonResponse({"status": "error", "error": "Entry not found."}, status=404)
+
+        body = _calling_sheet_json_body(request)
+        if body is None:
+            return JsonResponse({"status": "error", "error": "Invalid JSON body."}, status=400)
+
+        serializer = CallingSheetUpdateSerializer(data=body, partial=True)
+        if not serializer.is_valid():
+            return JsonResponse({"status": "error", "errors": serializer.errors}, status=400)
+
+        try:
+            row = update_entry(application, serializer.validated_data, request.user)
+        except CallingSheetValidationError as exc:
+            payload = {"status": "error", "error": exc.message}
+            if exc.field_errors:
+                payload["errors"] = exc.field_errors
+            if exc.code:
+                payload["code"] = exc.code
+            return JsonResponse(payload, status=exc.status)
+
+        return JsonResponse({"status": "success", "row": row})
 
 
 class CallingSheetImportView(RecruiterRequiredMixin, View):
     """
     Upload a Calling Sheet (``.csv`` / ``.xlsx``) and run the same safe,
     deduplicating import logic used by the ``import_calling_sheet`` management
-    command. Returns a JSON summary for the client-side summary popup.
+    command. Restricted to manager/admin roles.
     """
+
+    def dispatch(self, request, *args, **kwargs):
+        from services.calling_sheet_service import is_calling_sheet_manager
+
+        if not is_calling_sheet_manager(request.user):
+            return JsonResponse(
+                {"status": "error", "error": "Only managers and admins can bulk import."},
+                status=403,
+            )
+        return super().dispatch(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):
         uploaded = request.FILES.get("file")
