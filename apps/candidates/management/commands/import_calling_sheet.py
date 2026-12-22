@@ -407,6 +407,60 @@ def classify_application_status(row):
     return result
 
 
+EMPTY_STATS = {
+    "total_rows": 0,
+    "skipped_rows": 0,
+    "error_rows": 0,
+    "rows_without_role": 0,
+    "candidates_created": 0,
+    "candidates_matched": 0,
+    "clients_created": 0,
+    "clients_matched": 0,
+    "jobs_created": 0,
+    "jobs_matched": 0,
+    "applications_created": 0,
+    "applications_updated": 0,
+    "applications_unchanged": 0,
+}
+
+
+def run_import(path, dry_run=False):
+    """Run the calling-sheet import from a file path.
+
+    Reusable by the management command and the web upload endpoint. Returns
+    ``(stats, errors)`` where ``stats`` is the summary dict and ``errors`` is a
+    list of per-row error strings suitable for display in a UI.
+    """
+    cmd = Command()
+    if not os.path.exists(path):
+        raise CommandError(f"File not found: {path}")
+
+    records = cmd._load_records(path)
+    stats = dict(EMPTY_STATS)
+    if not records:
+        return stats, []
+
+    stats["total_rows"] = len(records)
+    phone_index = cmd._build_phone_index()
+    errors = []
+
+    with transaction.atomic():
+        for row in records:
+            snapshot = dict(stats)
+            try:
+                with transaction.atomic():
+                    cmd._process_row(row, stats, phone_index)
+            except Exception as exc:
+                stats.update(snapshot)
+                stats["error_rows"] += 1
+                label = (row.get("candidate_name") or row.get("contact_number") or "?").strip()
+                errors.append(f"Row '{label}': {exc}")
+        if dry_run:
+            transaction.set_rollback(True)
+
+    return stats, errors
+
+
 class Command(BaseCommand):
     help = (
         "Import a recruitment Calling Sheet (CSV/XLSX) into TalentVault, "
@@ -428,42 +482,14 @@ class Command(BaseCommand):
         if not os.path.exists(path):
             raise CommandError(f"File not found: {path}")
 
-        records = self._load_records(path)
-        if not records:
+        stats, errors = run_import(path, dry_run=dry_run)
+
+        if stats["total_rows"] == 0:
             self.stdout.write(self.style.WARNING("No data rows found in the sheet."))
             return
 
-        stats = {
-            "total_rows": len(records),
-            "skipped_rows": 0,
-            "error_rows": 0,
-            "rows_without_role": 0,
-            "candidates_created": 0,
-            "candidates_matched": 0,
-            "clients_created": 0,
-            "clients_matched": 0,
-            "jobs_created": 0,
-            "jobs_matched": 0,
-            "applications_created": 0,
-            "applications_updated": 0,
-            "applications_unchanged": 0,
-        }
-
-        phone_index = self._build_phone_index()
-
-        with transaction.atomic():
-            for row in records:
-                snapshot = dict(stats)
-                try:
-                    with transaction.atomic():
-                        self._process_row(row, stats, phone_index)
-                except Exception as exc:
-                    stats.update(snapshot)
-                    stats["error_rows"] += 1
-                    label = (row.get("candidate_name") or row.get("contact_number") or "?").strip()
-                    self.stderr.write(self.style.WARNING(f"Error on row '{label}': {exc}"))
-            if dry_run:
-                transaction.set_rollback(True)
+        for error in errors:
+            self.stderr.write(self.style.WARNING(f"Error on {error}"))
 
         self._print_summary(stats, dry_run)
 
