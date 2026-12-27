@@ -558,7 +558,11 @@
         fetch(OPTIONS_URL, { headers: { 'X-CSRFToken': CSRF_TOKEN } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
-                sheetOptions = data || { clients: [], roles: [], clientRoles: {} };
+                sheetOptions = {
+                    clients: (data && data.clients) || [],
+                    roles: (data && data.roles) || [],
+                    clientRoles: (data && (data.client_roles || data.clientRoles)) || {},
+                };
                 const clientSel = document.getElementById('ae-client');
                 const roleSel = document.getElementById('ae-role');
                 if (addEntryState.clientNew) { return; }
