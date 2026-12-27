@@ -194,8 +194,24 @@
                 <div id="aeErrors" class="alert alert-danger py-2 small d-none"></div>
                 <form id="addEntryForm" class="row g-2">
                     <div class="col-6 col-md-3"><label class="form-label small mb-1">Date</label><input type="date" id="ae-date" class="form-control form-control-sm"></div>
-                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Client Name *</label><input type="text" id="ae-client" class="form-control form-control-sm" placeholder="Acme Corp"></div>
-                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Role *</label><input type="text" id="ae-role" class="form-control form-control-sm" placeholder="Field Sales Executive"></div>
+                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Client Name *</label>
+                        <select id="ae-client" class="form-select form-select-sm"></select>
+                        <div id="ae-client-new-wrap" class="mt-1 d-none">
+                            <div class="input-group input-group-sm">
+                                <input type="text" id="ae-client-new" class="form-control" placeholder="New client name">
+                                <button type="button" class="btn btn-outline-secondary" onclick="cancelNewInput('client')" aria-label="Cancel new client"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-3"><label class="form-label small mb-1">Role *</label>
+                        <select id="ae-role" class="form-select form-select-sm"></select>
+                        <div id="ae-role-new-wrap" class="mt-1 d-none">
+                            <div class="input-group input-group-sm">
+                                <input type="text" id="ae-role-new" class="form-control" placeholder="New role title">
+                                <button type="button" class="btn btn-outline-secondary" onclick="cancelNewInput('role')" aria-label="Cancel new role"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="col-12 col-md-3"><label class="form-label small mb-1">Sourcing TA</label>
                         <select id="ae-ta" class="form-select form-select-sm" {% if not can_edit_sourcing_ta %}disabled{% endif %}></select>
                     </div>
@@ -265,9 +281,13 @@
     const IMPORT_URL = '{% url "frontend:calling_sheet_import" %}';
     const PAGE_URL = '{% url "frontend:calling_sheet" %}';
     const RESUME_PARSE_URL = '{% url "frontend:calling_sheet_resume_parse" %}';
+    const OPTIONS_URL = '{% url "frontend:calling_sheet_options" %}';
+    const CAN_ADD_CLIENT_ROLE = {{ can_import|yesno:"true,false" }};
 
     let state = { page: 1, pageSize: 50 };
     let resumeState = { file: null, resumeKey: '', parsedFields: null, autofilled: [] };
+    let sheetOptions = { clients: [], roles: [], clientRoles: {} };
+    let addEntryState = { clientNew: false, roleNew: false };
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)
@@ -482,8 +502,109 @@
         document.getElementById('addEntryForm').reset();
         document.getElementById('ae-date').value = new Date().toISOString().slice(0, 10);
         resetResumeDropzone();
+        resetClientRoleFields();
         populateStageSelects();
+        populateClientSelect('');
+        populateRoleSelect('', '');
         modal.show();
+        refreshSheetOptions();
+    }
+
+    function resetClientRoleFields() {
+        addEntryState = { clientNew: false, roleNew: false };
+        document.getElementById('ae-client-new').value = '';
+        document.getElementById('ae-role-new').value = '';
+        showNewInput('client', false);
+        showNewInput('role', false);
+        document.getElementById('ae-client').disabled = false;
+        document.getElementById('ae-role').disabled = false;
+    }
+
+    function showNewInput(kind, show) {
+        const wrap = document.getElementById('ae-' + kind + '-new-wrap');
+        if (!wrap) { return; }
+        if (show) {
+            wrap.classList.remove('d-none');
+            const input = document.getElementById('ae-' + kind + '-new');
+            setTimeout(function () { if (input) { input.focus(); } }, 50);
+        } else {
+            wrap.classList.add('d-none');
+        }
+    }
+
+    function cancelNewInput(kind) {
+        if (kind === 'client') {
+            addEntryState.clientNew = false;
+            document.getElementById('ae-client').disabled = false;
+            document.getElementById('ae-client').value = '';
+            document.getElementById('ae-client-new').value = '';
+            showNewInput('client', false);
+            addEntryState.roleNew = false;
+            document.getElementById('ae-role').disabled = false;
+            document.getElementById('ae-role-new').value = '';
+            showNewInput('role', false);
+            populateRoleSelect('', '');
+        } else {
+            addEntryState.roleNew = false;
+            document.getElementById('ae-role').disabled = false;
+            document.getElementById('ae-role').value = '';
+            document.getElementById('ae-role-new').value = '';
+            showNewInput('role', false);
+            populateRoleSelect(currentClientId(), '');
+        }
+    }
+
+    function refreshSheetOptions() {
+        fetch(OPTIONS_URL, { headers: { 'X-CSRFToken': CSRF_TOKEN } })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                sheetOptions = data || { clients: [], roles: [], clientRoles: {} };
+                const clientSel = document.getElementById('ae-client');
+                const roleSel = document.getElementById('ae-role');
+                if (addEntryState.clientNew) { return; }
+                const prevClient = clientSel.value;
+                const prevRole = addEntryState.roleNew ? '' : roleSel.value;
+                populateClientSelect(prevClient);
+                populateRoleSelect(currentClientId(), prevRole);
+            })
+            .catch(function () {
+                sheetOptions = { clients: [], roles: [], clientRoles: {} };
+            });
+    }
+
+    function populateClientSelect(selectedName) {
+        const sel = document.getElementById('ae-client');
+        let html = '<option value="">Select client…</option>';
+        (sheetOptions.clients || []).forEach(function (c) {
+            const match = selectedName && String(c.name).toLowerCase() === String(selectedName).toLowerCase();
+            html += '<option value="' + escapeHtml(c.name) + '" data-client-id="' + escapeHtml(c.id) + '"' + (match ? ' selected' : '') + '>' + escapeHtml(c.name) + '</option>';
+        });
+        if (CAN_ADD_CLIENT_ROLE) {
+            html += '<option value="__new__">+ Add new client…</option>';
+        }
+        sel.innerHTML = html;
+    }
+
+    function currentClientId() {
+        const opt = document.getElementById('ae-client').selectedOptions[0];
+        return opt && opt.dataset.clientId ? String(opt.dataset.clientId) : '';
+    }
+
+    function populateRoleSelect(clientId, selectedRole) {
+        const sel = document.getElementById('ae-role');
+        const key = clientId ? String(clientId) : '';
+        const roles = key ? ((sheetOptions.clientRoles && sheetOptions.clientRoles[key]) || []) : [];
+        let html = key
+            ? '<option value="">Select role…</option>'
+            : '<option value="">Select client first…</option>';
+        roles.forEach(function (r) {
+            const match = selectedRole && String(r).toLowerCase() === String(selectedRole).toLowerCase();
+            html += '<option value="' + escapeHtml(r) + '"' + (match ? ' selected' : '') + '>' + escapeHtml(r) + '</option>';
+        });
+        if (CAN_ADD_CLIENT_ROLE && key) {
+            html += '<option value="__new__">+ Add new role…</option>';
+        }
+        sel.innerHTML = html;
     }
 
     function resetResumeDropzone() {
@@ -633,14 +754,40 @@
     }
 
     function submitEntry() {
+        const clientSel = document.getElementById('ae-client');
+        const roleSel = document.getElementById('ae-role');
+
+        let client_name;
+        if (addEntryState.clientNew) {
+            client_name = document.getElementById('ae-client-new').value.trim();
+            if (!client_name) {
+                renderFieldErrors({ client_name: ['Enter a client name.'] });
+                return;
+            }
+        } else {
+            client_name = clientSel.value;
+        }
+
+        let role;
+        if (addEntryState.roleNew) {
+            role = document.getElementById('ae-role-new').value.trim();
+            if (!role) {
+                renderFieldErrors({ role: ['Enter a role title.'] });
+                return;
+            }
+        } else {
+            role = roleSel.value;
+        }
+
         const payload = {
             date: document.getElementById('ae-date').value || null,
-            client_name: document.getElementById('ae-client').value,
-            role: document.getElementById('ae-role').value,
+            client_name: client_name,
+            role: role,
             sourcing_ta_id: CAN_EDIT_SOURCING_TA ? (document.getElementById('ae-ta').value || null) : null,
             portal: document.getElementById('ae-portal').value,
             location: document.getElementById('ae-location').value,
             candidate_name: document.getElementById('ae-name').value,
+            candidate_email: (resumeState.parsedFields && resumeState.parsedFields.email) || '',
             contact_number: document.getElementById('ae-phone').value,
             current_ctc: document.getElementById('ae-current-ctc').value,
             expected_ctc: document.getElementById('ae-expected-ctc').value,
@@ -705,6 +852,39 @@
     document.getElementById('ae-stage').addEventListener('change', function () {
         const firstSub = (SUB_STATUS_BY_STAGE[this.value] || [])[0]?.value || '';
         document.getElementById('ae-sub-status').innerHTML = subStatusSelectHtml(this.value, firstSub);
+    });
+
+    document.getElementById('ae-client').addEventListener('change', function () {
+        if (this.value === '__new__') {
+            addEntryState.clientNew = true;
+            this.value = '';
+            this.disabled = true;
+            showNewInput('client', true);
+            addEntryState.roleNew = false;
+            document.getElementById('ae-role-new').value = '';
+            showNewInput('role', false);
+            const roleSel = document.getElementById('ae-role');
+            roleSel.innerHTML = '<option value="">Select client first…</option>';
+            roleSel.disabled = true;
+            return;
+        }
+        addEntryState.clientNew = false;
+        addEntryState.roleNew = false;
+        document.getElementById('ae-role').disabled = false;
+        document.getElementById('ae-role-new').value = '';
+        showNewInput('role', false);
+        populateRoleSelect(currentClientId(), '');
+    });
+
+    document.getElementById('ae-role').addEventListener('change', function () {
+        if (this.value === '__new__') {
+            addEntryState.roleNew = true;
+            this.value = '';
+            this.disabled = true;
+            showNewInput('role', true);
+            return;
+        }
+        addEntryState.roleNew = false;
     });
 
     // ----------------------------------------------------- Resume dropzone
@@ -840,6 +1020,7 @@
             importFileInput.addEventListener('change', function () { importSheet(this.files[0]); });
         }
         bindResumeDropzone();
+        refreshSheetOptions();
         fetchRows();
     });
 </script>

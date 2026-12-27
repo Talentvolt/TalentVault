@@ -281,12 +281,10 @@ def cleanup_staged_resume(request, token):
 
 
 # ------------------------------------------------------------------ attaching
-def attach_resume_to_application(application, source):
-    """Attach a resume to an Application. ``source`` is an UploadedFile or a
-    staged ``{"path", "filename"}`` dict. Returns True when a file was attached."""
+def _resolve_resume_source(source):
+    """Return ``(filename, content_bytes)`` from an UploadedFile or staged dict."""
     if source is None:
-        return False
-
+        return None, None
     filename = None
     content = None
     if isinstance(source, dict):
@@ -298,7 +296,19 @@ def attach_resume_to_application(application, source):
     elif hasattr(source, "read"):
         content = _read_bytes(source)
         filename = getattr(source, "name", "") or "resume.pdf"
+    return filename, content
 
+
+def attach_resume_to_application(application, source):
+    """Attach a resume to an Application and its CandidateProfile.
+
+    ``source`` is an UploadedFile or a staged ``{"path", "filename"}`` dict. The
+    file is stored on both the application (``application_resumes/``) and the
+    candidate profile (``resumes/``) so the candidate detail view's Resume tab /
+    Resume & Documents card / preview & download endpoints all show it. Returns
+    True when a file was attached to at least one record.
+    """
+    filename, content = _resolve_resume_source(source)
     if not content or not filename:
         return False
 
@@ -306,5 +316,23 @@ def attach_resume_to_application(application, source):
     if ext not in ALLOWED_RESUME_EXTENSIONS:
         return False
 
-    application.resume.save(f"resume{ext}", ContentFile(content), save=True)
-    return True
+    stored_name = f"resume{ext}"
+    attached = False
+
+    try:
+        application.resume.save(stored_name, ContentFile(content), save=True)
+        attached = True
+    except Exception as exc:
+        logger.warning("Failed to attach resume to application %s: %s", application.id, exc)
+
+    candidate = getattr(application, "candidate", None)
+    if candidate is not None and not candidate.has_resume:
+        try:
+            from services.resume_storage_service import save_candidate_resume_atomic
+
+            save_candidate_resume_atomic(candidate, content, filename, is_replacement=False)
+            attached = True
+        except Exception as exc:
+            logger.warning("Failed to attach resume to candidate %s: %s", candidate.id, exc)
+
+    return attached

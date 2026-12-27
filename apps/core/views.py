@@ -6296,23 +6296,46 @@ def _calling_sheet_sub_status_map():
 
 
 def _calling_sheet_client_options(user):
-    qs = get_tenant_applications_qs(user)
+    qs = get_tenant_jobs_qs(user)
     return [
-        {"id": str(item["job__client_id"]), "name": item["job__client__company_name"]}
-        for item in qs.values("job__client_id", "job__client__company_name")
-        .order_by("job__client__company_name")
+        {"id": str(item["client_id"]), "name": item["client__company_name"]}
+        for item in qs.values("client_id", "client__company_name")
+        .order_by("client__company_name")
         .distinct()
-        if item["job__client_id"] and item["job__client__company_name"]
+        if item["client_id"] and item["client__company_name"]
     ]
 
 
 def _calling_sheet_role_options(user):
-    qs = get_tenant_applications_qs(user)
+    qs = get_tenant_jobs_qs(user)
     return [
-        item["job__title"]
-        for item in qs.values("job__title").order_by("job__title").distinct()
-        if item["job__title"]
+        item["title"]
+        for item in qs.values("title").order_by("title").distinct()
+        if item["title"]
     ]
+
+
+def _calling_sheet_client_role_map(user):
+    """Map client id -> ordered list of job titles (roles) for the dropdowns.
+
+    Derived from tenant-scoped *jobs* (not applications) so a client's roles are
+    populated whenever jobs exist — regardless of whether those jobs have
+    applications yet, or whether they are DRAFT / ACTIVE / CLOSED / calling-sheet
+    jobs. Keys are ``str(client_id)`` (UUID) to match the client ids emitted by
+    ``_calling_sheet_client_options``.
+    """
+    qs = get_tenant_jobs_qs(user)
+    mapping = {}
+    for item in qs.values("client_id", "title").order_by("title").distinct():
+        client_id = item["client_id"]
+        title = item["title"]
+        if not client_id or not title:
+            continue
+        key = str(client_id)
+        roles = mapping.setdefault(key, [])
+        if title not in roles:
+            roles.append(title)
+    return mapping
 
 
 def _calling_sheet_ta_options(user):
@@ -6468,6 +6491,7 @@ class CallingSheetOptionsAPIView(RecruiterRequiredMixin, View):
             "sub_status_by_stage": _calling_sheet_sub_status_map(),
             "clients": _calling_sheet_client_options(request.user),
             "roles": _calling_sheet_role_options(request.user),
+            "client_roles": _calling_sheet_client_role_map(request.user),
             "tas": _calling_sheet_ta_options(request.user),
         })
 

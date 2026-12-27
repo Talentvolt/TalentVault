@@ -50,6 +50,7 @@ class BaseCallingSheetSerializer(serializers.Serializer):
     portal = serializers.CharField(required=False, allow_blank=True, max_length=50)
     location = serializers.CharField(required=False, allow_blank=True, max_length=255)
     candidate_name = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    candidate_email = serializers.CharField(required=False, allow_blank=True, max_length=254)
     contact_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
     current_ctc = serializers.CharField(required=False, allow_blank=True, max_length=50)
     expected_ctc = serializers.CharField(required=False, allow_blank=True, max_length=50)
@@ -68,6 +69,16 @@ class BaseCallingSheetSerializer(serializers.Serializer):
 
     def validate_contact_number(self, value):
         return _validate_contact_number(value)
+
+    def validate_candidate_email(self, value):
+        value = (value or "").strip()
+        if not value:
+            return value
+        from apps.candidates.utils import is_placeholder_email, VALID_EMAIL_RE
+
+        if is_placeholder_email(value) or not VALID_EMAIL_RE.match(value):
+            raise serializers.ValidationError("Enter a valid candidate email.")
+        return value
 
     def validate_date(self, value):
         return _validate_date_field(value)

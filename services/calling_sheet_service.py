@@ -17,6 +17,7 @@ from apps.applications.models import (
     LEGACY_STAGE_TO_RECRUITMENT_MAP,
 )
 from apps.candidates.calling_sheet_utils import (
+    is_blank,
     parse_ctc,
     parse_date_value,
     parse_experience,
@@ -249,15 +250,94 @@ def _find_existing_user_by_phone(phone):
     return User.objects.filter(phone_number__endswith=phone).first()
 
 
-def _get_or_create_candidate(phone, candidate_name, location, portal, resume_url, user):
+def _candidate_defaults(candidate_name, location, portal, resume_url, current_ctc, expected_ctc, experience, notice, user):
+    defaults = {
+        "full_name": candidate_name[:255] if candidate_name else "",
+        "location": (location or "Not Specified")[:100],
+        "source": (portal or "calling_sheet")[:50],
+        "source_resume_url": resume_url[:2000] or None,
+        "candidate_status": "ACTIVE",
+        "uploaded_by": user,
+        "created_by": user,
+        "total_experience": experience or Decimal("0.0"),
+        "current_salary": current_ctc,
+        "expected_salary": expected_ctc,
+    }
+    if notice is not None:
+        defaults["notice_period"] = notice
+        defaults["is_immediate_joiner"] = notice == 0
+    return defaults
+
+
+def _fill_candidate_blanks(profile, candidate_name, location, portal, current_ctc, expected_ctc, experience, user):
+    changes = []
+
+    if candidate_name and is_blank(profile.full_name):
+        profile.full_name = candidate_name[:255]
+        changes.append("full_name")
+    if location and is_blank(profile.location):
+        profile.location = location[:100]
+        changes.append("location")
+    if portal and is_blank(profile.source):
+        profile.source = portal[:50]
+        changes.append("source")
+    if experience is not None and is_blank(profile.total_experience):
+        profile.total_experience = experience
+        changes.append("total_experience")
+    if current_ctc is not None and is_blank(profile.current_salary):
+        profile.current_salary = current_ctc
+        changes.append("current_salary")
+    if expected_ctc is not None and is_blank(profile.expected_salary):
+        profile.expected_salary = expected_ctc
+        changes.append("expected_salary")
+
+    if changes:
+        profile.updated_by = user
+        profile.save(update_fields=changes + ["updated_by"])
+
+
+def _sync_candidate_email(candidate_user, candidate_email):
+    """Fill a placeholder candidate email with a real one parsed from a resume.
+
+    Never overwrites an existing real email and never creates a duplicate.
+    """
+    if not candidate_user or not candidate_email:
+        return
+    from apps.candidates.utils import VALID_EMAIL_RE, is_placeholder_email
+
+    email = (candidate_email or "").strip().lower()
+    if not email or not VALID_EMAIL_RE.match(email) or is_placeholder_email(email):
+        return
+
+    current = (getattr(candidate_user, "email", "") or "").strip().lower()
+    if current == email:
+        return
+    if current and not is_placeholder_email(current):
+        return
+
+    from apps.accounts.models import User
+
+    if User.objects.filter(email__iexact=email).exclude(pk=candidate_user.pk).exists():
+        return
+    try:
+        candidate_user.email = email
+        candidate_user.save(update_fields=["email"])
+    except Exception as exc:
+        logger.warning("Failed to sync candidate email %s: %s", email, exc)
+
+
+def _get_or_create_candidate(phone, candidate_name, location, portal, resume_url, user, candidate_email="", current_ctc=None, expected_ctc=None, experience=None, notice=None):
     existing_user = _find_existing_user_by_phone(phone)
     if existing_user:
         profile = CandidateProfile.objects.filter(user=existing_user).first()
         if profile is None:
-            profile = CandidateProfile.objects.create(user=existing_user, full_name=candidate_name or "", created_by=user, updated_by=user)
-        elif candidate_name and not profile.full_name:
-            profile.full_name = candidate_name[:255]
-            profile.save(update_fields=["full_name"])
+            profile = CandidateProfile.objects.create(
+                user=existing_user,
+                **_candidate_defaults(candidate_name, location, portal, resume_url, current_ctc, expected_ctc, experience, notice, user),
+            )
+        else:
+            _fill_candidate_blanks(profile, candidate_name, location, portal, current_ctc, expected_ctc, experience, user)
+        _sync_candidate_email(existing_user, candidate_email)
         return profile, False
 
     seed = phone or candidate_name or "calling_sheet"
@@ -269,22 +349,14 @@ def _get_or_create_candidate(phone, candidate_name, location, portal, resume_url
     if phone and not candidate_user.phone_number:
         candidate_user.phone_number = phone
         candidate_user.save(update_fields=["phone_number"])
+    _sync_candidate_email(candidate_user, candidate_email)
 
     profile, created = CandidateProfile.objects.get_or_create(
         user=candidate_user,
-        defaults={
-            "full_name": candidate_name[:255] if candidate_name else "",
-            "location": (location or "Not Specified")[:100],
-            "source": (portal or "calling_sheet")[:50],
-            "source_resume_url": resume_url[:2000] or None,
-            "candidate_status": "ACTIVE",
-            "uploaded_by": user,
-            "created_by": user,
-        },
+        defaults=_candidate_defaults(candidate_name, location, portal, resume_url, current_ctc, expected_ctc, experience, notice, user),
     )
-    if not created and candidate_name and not profile.full_name:
-        profile.full_name = candidate_name[:255]
-        profile.save(update_fields=["full_name"])
+    if not created:
+        _fill_candidate_blanks(profile, candidate_name, location, portal, current_ctc, expected_ctc, experience, user)
     return profile, created
 
 
@@ -301,6 +373,7 @@ def create_entry(data, user, resume=None):
     client_name = (data.get("client_name") or "").strip()
     role = (data.get("role") or "").strip()
     candidate_name = (data.get("candidate_name") or "").strip()
+    candidate_email = (data.get("candidate_email") or "").strip()
     location = (data.get("location") or "").strip()
     portal = (data.get("portal") or "").strip()
     resume_url = (data.get("resume_url") or "").strip()
@@ -343,7 +416,14 @@ def create_entry(data, user, resume=None):
     with transaction.atomic():
         client = _resolve_client(client_name, user)
         job = _resolve_job(client, role, location, user)
-        profile, _created = _get_or_create_candidate(phone, candidate_name, location, portal, resume_url, user)
+        profile, _created = _get_or_create_candidate(
+            phone, candidate_name, location, portal, resume_url, user,
+            candidate_email=candidate_email,
+            current_ctc=current_ctc,
+            expected_ctc=expected_ctc,
+            experience=experience,
+            notice=notice,
+        )
 
         existing = Application.objects.filter(candidate=profile, job=job).first()
         if existing:
