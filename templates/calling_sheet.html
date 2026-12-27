@@ -44,6 +44,30 @@
     .cs-saving { border-color: #f59e0b !important; }
     .cs-saved { border-color: #22c55e !important; }
     .cs-error { border-color: #ef4444 !important; }
+    .resume-dropzone {
+        border: 2px dashed #cbd5e1;
+        border-radius: 10px;
+        background: #f8fafc;
+        padding: 1rem;
+        text-align: center;
+        cursor: pointer;
+        transition: border-color .15s ease, background .15s ease;
+    }
+    .resume-dropzone.dragover { border-color: #6366f1; background: #eef2ff; }
+    .resume-dropzone.loading { border-color: #f59e0b; background: #fffbeb; }
+    .resume-dropzone.has-file { border-color: #22c55e; background: #f0fdf4; }
+    .ae-autofilled { background-color: #f1f5f9 !important; }
+    .ae-autofill-badge {
+        display: inline-block;
+        font-size: 0.62rem;
+        font-weight: 600;
+        color: #6366f1;
+        background: #eef2ff;
+        border-radius: 999px;
+        padding: 0.05rem 0.4rem;
+        margin-left: 0.3rem;
+        vertical-align: middle;
+    }
 </style>
 
 <div class="d-flex justify-content-between align-items-start align-items-md-center flex-column flex-md-row gap-3 mb-4">
@@ -183,7 +207,18 @@
                     <div class="col-6 col-md-3"><label class="form-label small mb-1">Expected CTC</label><input type="text" id="ae-expected-ctc" class="form-control form-control-sm" placeholder="4 LPA / 30k"></div>
                     <div class="col-6 col-md-3"><label class="form-label small mb-1">Experience</label><input type="text" id="ae-experience" class="form-control form-control-sm" placeholder="2 years"></div>
                     <div class="col-6 col-md-3"><label class="form-label small mb-1">Notice Period</label><input type="text" id="ae-notice" class="form-control form-control-sm" placeholder="Immediate / 15 days"></div>
-                    <div class="col-12 col-md-6"><label class="form-label small mb-1">Resume URL</label><input type="text" id="ae-resume" class="form-control form-control-sm" placeholder="https://…"></div>
+                    <div class="col-12">
+                        <label class="form-label small mb-1">Resume</label>
+                        <div id="aeResumeDrop" class="resume-dropzone" role="button" tabindex="0" aria-label="Upload resume">
+                            <input type="file" id="aeResumeFile" accept=".pdf,.doc,.docx" hidden>
+                            <div id="aeResumeDropInner">
+                                <i class="bi bi-cloud-arrow-up fs-3 text-primary"></i>
+                                <div class="small mt-1">Drag &amp; drop resume here, or <span class="text-primary fw-semibold">browse</span></div>
+                                <div class="text-secondary" style="font-size:0.7rem;">PDF, DOC, DOCX up to 10 MB</div>
+                            </div>
+                        </div>
+                        <div id="aeResumeStatus" class="small mt-1"></div>
+                    </div>
                     <div class="col-6 col-md-3"><label class="form-label small mb-1">Stage</label><select id="ae-stage" class="form-select form-select-sm"></select></div>
                     <div class="col-6 col-md-3"><label class="form-label small mb-1">Sub-Status</label><select id="ae-sub-status" class="form-select form-select-sm"></select></div>
                     <div class="col-12"><label class="form-label small mb-1">Remarks</label><textarea id="ae-remarks" class="form-control form-control-sm" rows="2"></textarea></div>
@@ -229,8 +264,10 @@
     const CREATE_URL = '{% url "frontend:calling_sheet_entry_create" %}';
     const IMPORT_URL = '{% url "frontend:calling_sheet_import" %}';
     const PAGE_URL = '{% url "frontend:calling_sheet" %}';
+    const RESUME_PARSE_URL = '{% url "frontend:calling_sheet_resume_parse" %}';
 
     let state = { page: 1, pageSize: 50 };
+    let resumeState = { file: null, resumeKey: '', parsedFields: null, autofilled: [] };
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)
@@ -444,8 +481,133 @@
         document.getElementById('aeErrors').classList.add('d-none');
         document.getElementById('addEntryForm').reset();
         document.getElementById('ae-date').value = new Date().toISOString().slice(0, 10);
+        resetResumeDropzone();
         populateStageSelects();
         modal.show();
+    }
+
+    function resetResumeDropzone() {
+        resumeState = { file: null, resumeKey: '', parsedFields: null, autofilled: [] };
+        document.getElementById('aeResumeFile').value = '';
+        document.getElementById('aeResumeDrop').classList.remove('has-file', 'loading');
+        document.getElementById('aeResumeDropInner').innerHTML =
+            '<i class="bi bi-cloud-arrow-up fs-3 text-primary"></i>' +
+            '<div class="small mt-1">Drag &amp; drop resume here, or <span class="text-primary fw-semibold">browse</span></div>' +
+            '<div class="text-secondary" style="font-size:0.7rem;">PDF, DOC, DOCX up to 10 MB</div>';
+        setResumeStatus('');
+        clearAutofillMarks();
+    }
+
+    function clearAutofillMarks() {
+        document.querySelectorAll('#addEntryForm .ae-autofilled').forEach(function (el) {
+            el.classList.remove('ae-autofilled');
+            el.title = '';
+            delete el.dataset.autofilled;
+        });
+        document.querySelectorAll('.ae-autofill-badge').forEach(function (b) { b.remove(); });
+    }
+
+    function setResumeStatus(msg, type) {
+        const el = document.getElementById('aeResumeStatus');
+        if (!msg) { el.innerHTML = ''; return; }
+        const color = type === 'error' ? 'text-danger' : (type === 'loading' ? 'text-warning' : 'text-success');
+        el.innerHTML = '<span class="' + color + '">' + escapeHtml(msg) + '</span>';
+    }
+
+    function setResumeLoading(loading) {
+        const drop = document.getElementById('aeResumeDrop');
+        drop.classList.toggle('loading', loading);
+        if (loading) {
+            document.getElementById('aeResumeDropInner').innerHTML =
+                '<div class="spinner-border spinner-border-sm text-warning me-1"></div><span class="small text-warning">Parsing resume…</span>';
+            setResumeStatus('Parsing resume…', 'loading');
+        }
+    }
+
+    function onResumeSelected(file) {
+        if (!file) { return; }
+        const ext = (file.name || '').split('.').pop().toLowerCase();
+        const allowed = ['pdf', 'doc', 'docx'];
+        if (allowed.indexOf(ext) === -1) {
+            setResumeStatus('Unsupported file type. Please upload a PDF, DOC or DOCX.', 'error');
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            setResumeStatus('Resume is too large. Maximum size is 10 MB.', 'error');
+            return;
+        }
+        resumeState.file = file;
+        resumeState.resumeKey = '';
+        resumeState.parsedFields = null;
+        clearAutofillMarks();
+        const drop = document.getElementById('aeResumeDrop');
+        drop.classList.add('has-file');
+        drop.classList.remove('loading');
+        document.getElementById('aeResumeDropInner').innerHTML =
+            '<i class="bi bi-file-earmark-text fs-3 text-success"></i>' +
+            '<div class="small mt-1 fw-semibold text-dark">' + escapeHtml(file.name) + '</div>' +
+            '<div class="text-secondary" style="font-size:0.7rem;">' + Math.round(file.size / 1024) + ' KB</div>';
+        parseResume(file);
+    }
+
+    function parseResume(file) {
+        const fd = new FormData();
+        fd.append('resume', file);
+        setResumeLoading(true);
+        fetch(RESUME_PARSE_URL, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': CSRF_TOKEN },
+            body: fd,
+        })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
+            .then(function (result) {
+                setResumeLoading(false);
+                if (!result.ok || result.data.status === 'error') {
+                    setResumeStatus(result.data.error || 'Could not parse this resume — you can still save manually.', 'error');
+                    return;
+                }
+                resumeState.resumeKey = result.data.resume_key || '';
+                resumeState.parsedFields = result.data.fields || {};
+                const filled = autofillEmptyFields(resumeState.parsedFields);
+                if (filled.length) {
+                    setResumeStatus('Auto-filled: ' + filled.join(', ') + '.', 'success');
+                } else {
+                    setResumeStatus('No new fields could be auto-filled.', 'success');
+                }
+            })
+            .catch(function () {
+                setResumeLoading(false);
+                setResumeStatus('Network error while parsing — you can still save manually.', 'error');
+            });
+    }
+
+    const RESUME_FIELD_MAP = [
+        { key: 'candidate_name', id: 'ae-name', label: 'Name' },
+        { key: 'phone', id: 'ae-phone', label: 'Phone' },
+        { key: 'location', id: 'ae-location', label: 'Location' },
+        { key: 'current_ctc', id: 'ae-current-ctc', label: 'Current CTC' },
+        { key: 'expected_ctc', id: 'ae-expected-ctc', label: 'Expected CTC' },
+        { key: 'experience', id: 'ae-experience', label: 'Experience' },
+        { key: 'notice_period', id: 'ae-notice', label: 'Notice Period' },
+    ];
+
+    function autofillEmptyFields(fields) {
+        if (!fields) { return []; }
+        resumeState.autofilled = [];
+        RESUME_FIELD_MAP.forEach(function (mapping) {
+            const value = fields[mapping.key];
+            if (!value || String(value).trim() === '') { return; }
+            const el = document.getElementById(mapping.id);
+            if (!el) { return; }
+            if (el.value && el.value.trim() !== '') { return; }
+            if (el.dataset.autofilled) { return; }
+            el.value = value;
+            el.classList.add('ae-autofilled');
+            el.title = 'Auto-filled from resume';
+            el.dataset.autofilled = '1';
+            resumeState.autofilled.push(mapping.label);
+        });
+        return resumeState.autofilled;
     }
 
     function populateStageSelects() {
@@ -484,21 +646,37 @@
             expected_ctc: document.getElementById('ae-expected-ctc').value,
             experience: document.getElementById('ae-experience').value,
             notice_period: document.getElementById('ae-notice').value,
-            resume_url: document.getElementById('ae-resume').value,
             stage: document.getElementById('ae-stage').value || 'SOURCED',
             sub_status: document.getElementById('ae-sub-status').value || null,
             remarks: document.getElementById('ae-remarks').value,
             joining_date: document.getElementById('ae-joining').value || null,
         };
+        if (resumeState.resumeKey) { payload.resume_key = resumeState.resumeKey; }
 
         const btn = document.getElementById('aeSubmit');
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…';
 
+        let body, headers;
+        if (resumeState.file) {
+            const fd = new FormData();
+            Object.keys(payload).forEach(function (key) {
+                if (payload[key] !== null && payload[key] !== undefined) {
+                    fd.append(key, payload[key]);
+                }
+            });
+            fd.append('resume', resumeState.file);
+            body = fd;
+            headers = { 'X-CSRFToken': CSRF_TOKEN };
+        } else {
+            body = JSON.stringify(payload);
+            headers = { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN };
+        }
+
         fetch(CREATE_URL, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
-            body: JSON.stringify(payload),
+            headers: headers,
+            body: body,
         })
             .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
             .then(function (result) {
@@ -528,6 +706,50 @@
         const firstSub = (SUB_STATUS_BY_STAGE[this.value] || [])[0]?.value || '';
         document.getElementById('ae-sub-status').innerHTML = subStatusSelectHtml(this.value, firstSub);
     });
+
+    // ----------------------------------------------------- Resume dropzone
+    function bindResumeDropzone() {
+        const drop = document.getElementById('aeResumeDrop');
+        const input = document.getElementById('aeResumeFile');
+        if (!drop || !input) { return; }
+
+        drop.addEventListener('click', function () { input.click(); });
+        drop.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+        });
+
+        ['dragenter', 'dragover'].forEach(function (evt) {
+            drop.addEventListener(evt, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                drop.classList.add('dragover');
+            });
+        });
+        ['dragleave', 'drop'].forEach(function (evt) {
+            drop.addEventListener(evt, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                drop.classList.remove('dragover');
+            });
+        });
+        drop.addEventListener('drop', function (e) {
+            const files = e.dataTransfer && e.dataTransfer.files;
+            if (files && files.length) { onResumeSelected(files[0]); }
+        });
+        input.addEventListener('change', function () { onResumeSelected(this.files[0]); });
+
+        RESUME_FIELD_MAP.forEach(function (mapping) {
+            const el = document.getElementById(mapping.id);
+            if (!el) { return; }
+            el.addEventListener('input', function () {
+                if (this.dataset.autofilled) {
+                    delete this.dataset.autofilled;
+                    this.classList.remove('ae-autofilled');
+                    this.title = '';
+                }
+            });
+        });
+    }
 
     // ------------------------------------------------------------- Filters
     document.getElementById('callingSheetFilters').addEventListener('submit', function (e) {
@@ -617,6 +839,7 @@
         if (importFileInput) {
             importFileInput.addEventListener('change', function () { importSheet(this.files[0]); });
         }
+        bindResumeDropzone();
         fetchRows();
     });
 </script>

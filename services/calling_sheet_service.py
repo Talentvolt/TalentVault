@@ -288,8 +288,12 @@ def _get_or_create_candidate(phone, candidate_name, location, portal, resume_url
     return profile, created
 
 
-def create_entry(data, user):
+def create_entry(data, user, resume=None):
     """Create a Client/Job/Candidate/Application from a validated entry.
+
+    ``resume`` is optionally an uploaded resume (``UploadedFile``) or a staged
+    resume reference (``{"path", "filename"}``) that is attached to the
+    application after it is created.
 
     Raises ``CallingSheetValidationError`` (400/409) on validation or duplicate
     application, so the view never returns an unhandled 500.
@@ -394,6 +398,15 @@ def create_entry(data, user):
                 year=entry_date.year, month=entry_date.month, day=entry_date.day
             )
             application.save(update_fields=["created_at"])
+
+        # Attach an uploaded / staged resume file (best-effort, never fails the entry).
+        if resume is not None:
+            try:
+                from services.calling_sheet_resume import attach_resume_to_application
+
+                attach_resume_to_application(application, resume)
+            except Exception as exc:
+                logger.warning("Failed to attach resume to application %s: %s", application.id, exc)
 
         return build_row(application)
 

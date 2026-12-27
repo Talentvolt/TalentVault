@@ -6473,22 +6473,59 @@ class CallingSheetOptionsAPIView(RecruiterRequiredMixin, View):
 
 
 class CallingSheetEntryCreateView(RecruiterRequiredMixin, View):
-    """POST: add a new Calling Sheet entry."""
+    """POST: add a new Calling Sheet entry.
+
+    Accepts either a JSON body or ``multipart/form-data`` (which lets the modal
+    attach an uploaded resume file). A staged resume reference (``resume_key``)
+    is also accepted for resumes parsed but not yet saved.
+    """
+
+    def _parse_body(self, request):
+        if request.FILES or (request.content_type or "").startswith("multipart/form-data"):
+            body = {key: value for key, value in request.POST.items()}
+            resume_file = request.FILES.get("resume")
+        else:
+            body = _calling_sheet_json_body(request)
+            if body is None:
+                return None, None, ""
+            resume_file = None
+
+        resume_key = (body.pop("resume_key", "") or "").strip()
+        body.pop("resume", None)
+
+        resume = resume_file
+        if resume is None and resume_key:
+            from services.calling_sheet_resume import get_staged_resume
+
+            resume = get_staged_resume(request, resume_key)
+
+        return body, resume, resume_key
 
     def post(self, request, *args, **kwargs):
         from services.calling_sheet_service import CallingSheetValidationError, create_entry
         from apps.core.calling_sheet_serializers import CallingSheetEntrySerializer
 
-        body = _calling_sheet_json_body(request)
+        body, resume, resume_key = self._parse_body(request)
         if body is None:
             return JsonResponse({"status": "error", "error": "Invalid JSON body."}, status=400)
+
+        if resume is not None and not isinstance(resume, dict):
+            from services.calling_sheet_resume import ResumeValidationError, validate_resume_upload
+
+            try:
+                validate_resume_upload(resume)
+            except ResumeValidationError as exc:
+                return JsonResponse(
+                    {"status": "error", "error": exc.message, "errors": exc.field_errors},
+                    status=exc.status,
+                )
 
         serializer = CallingSheetEntrySerializer(data=body)
         if not serializer.is_valid():
             return JsonResponse({"status": "error", "errors": serializer.errors}, status=400)
 
         try:
-            row = create_entry(serializer.validated_data, request.user)
+            row = create_entry(serializer.validated_data, request.user, resume=resume)
         except CallingSheetValidationError as exc:
             payload = {"status": "error", "error": exc.message}
             if exc.field_errors:
@@ -6499,7 +6536,58 @@ class CallingSheetEntryCreateView(RecruiterRequiredMixin, View):
                 payload["extra"] = exc.extra
             return JsonResponse(payload, status=exc.status)
 
+        if resume_key and isinstance(resume, dict):
+            from services.calling_sheet_resume import cleanup_staged_resume
+
+            cleanup_staged_resume(request, resume_key)
+
         return JsonResponse({"status": "success", "row": row}, status=201)
+
+
+class CallingSheetResumeParseView(RecruiterRequiredMixin, View):
+    """POST: parse an uploaded resume and stage it for attaching on Save Entry.
+
+    Reuses the repo's existing resume extractor / parser. Extraction failures
+    return empty fields (never a 500) so the recruiter can still save the entry
+    manually.
+    """
+
+    def post(self, request, *args, **kwargs):
+        from services.calling_sheet_resume import (
+            ResumeValidationError,
+            extract_resume_text,
+            parse_resume_fields,
+            stage_resume_file,
+            validate_resume_upload,
+        )
+
+        uploaded = request.FILES.get("resume")
+        if uploaded is None:
+            return JsonResponse({"status": "error", "error": "No resume file was uploaded."}, status=400)
+
+        try:
+            validate_resume_upload(uploaded)
+        except ResumeValidationError as exc:
+            return JsonResponse(
+                {"status": "error", "error": exc.message, "errors": exc.field_errors},
+                status=exc.status,
+            )
+
+        text = extract_resume_text(uploaded)
+        fields = parse_resume_fields(text)
+
+        resume_key = ""
+        try:
+            resume_key = stage_resume_file(request, uploaded)
+        except Exception as exc:
+            logger.exception("Failed to stage resume file for calling sheet parse")
+            resume_key = ""
+
+        return JsonResponse({
+            "status": "success",
+            "fields": fields,
+            "resume_key": resume_key,
+        })
 
 
 class CallingSheetEntryUpdateView(RecruiterRequiredMixin, View):
