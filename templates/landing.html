@@ -62,18 +62,18 @@
         }
         .grad-bg { background: var(--grad); }
 
-        /* ---------- TV mark ---------- */
-        .tv-mark {
-            width: 42px; height: 42px; border-radius: 12px;
-            background: var(--grad);
-            color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 16px;
-            display: inline-flex; align-items: center; justify-content: center;
-            letter-spacing: -0.5px; flex-shrink: 0;
-            box-shadow: 0 8px 18px -8px rgba(79, 70, 229, .6);
+        /* ---------- Brand logo (matches /employers/) ---------- */
+        .navbar-brand-custom {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 800;
+            font-size: 1.2rem;
+            color: var(--ink);
+            text-decoration: none;
+            flex-shrink: 0;
         }
-        .tv-brand { display: inline-flex; align-items: center; gap: 12px; }
-        .tv-brand-name { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; color: var(--ink); line-height: 1; }
-        .tv-brand-tag { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--indigo); margin-top: 3px; }
+        .navbar-brand-custom img { height: 44px; width: auto; object-fit: contain; flex-shrink: 0; }
 
         /* ---------- Buttons ---------- */
         .tv-btn {
@@ -94,6 +94,7 @@
         /* ---------- Navbar ---------- */
         .tv-navbar {
             position: sticky; top: 0; z-index: 1050;
+            min-height: 80px;
             background: rgba(255, 255, 255, .86);
             backdrop-filter: blur(16px) saturate(160%);
             -webkit-backdrop-filter: blur(16px) saturate(160%);
@@ -275,7 +276,14 @@
 
         /* ---------- Footer ---------- */
         .tv-footer { background: var(--navy); color: #94A3B8; padding: 66px 0 34px; border-top: 1px solid rgba(255,255,255,.08); }
-        .tv-footer .tv-brand-name { color: #fff; }
+        .f-logo-pill {
+            display: inline-block;
+            background: #ffffff;
+            padding: 10px 16px;
+            border-radius: 12px;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+        }
+        .f-logo-pill img { height: 44px; width: auto; object-fit: contain; display: block; flex-shrink: 0; }
         .tv-footer-tag { font-size: .88rem; color: #CBD5E1; max-width: 320px; }
         .tv-social-btn { width: 42px; height: 42px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: #CBD5E1; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; transition: all .2s ease; }
         .tv-social-btn:hover { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.28); transform: translateY(-2px); }
@@ -294,8 +302,10 @@
             .tv-hero-title { font-size: 2rem; }
             .tv-trust-row { gap: 18px; }
             .tv-ai-panel { padding: 34px 20px; }
-            .tv-mark { width: 38px; height: 38px; font-size: 14px; }
             .tv-step-pill { font-size: .68rem; padding: 8px 6px; }
+            .tv-navbar { min-height: 64px; }
+            .navbar-brand-custom img { height: 38px; }
+            .f-logo-pill img { height: 36px; }
         }
     </style>
 </head>
@@ -304,12 +314,8 @@
     <!-- NAVBAR -->
     <nav class="navbar navbar-expand-lg tv-navbar py-2">
         <div class="container">
-            <a class="navbar-brand tv-brand" href="/">
-                <span class="tv-mark" aria-hidden="true">TV</span>
-                <span>
-                    <span class="tv-brand-name">TalentVault</span>
-                    <span class="tv-brand-tag">AI That Hires Smarter.</span>
-                </span>
+            <a class="navbar-brand-custom" href="/">
+                <img src="{% static 'images/logo/talentvault-logo.png' %}" alt="TalentVault" style="height: 44px; width: auto; object-fit: contain; flex-shrink: 0;">
             </a>
             <button class="navbar-toggler border-0 ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#tvNav" aria-controls="tvNav" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
@@ -685,12 +691,8 @@
         <div class="container">
             <div class="row g-5">
                 <div class="col-lg-4">
-                    <div class="tv-brand mb-3">
-                        <span class="tv-mark" aria-hidden="true">TV</span>
-                        <span>
-                            <span class="tv-brand-name">TalentVault</span>
-                            <span class="tv-brand-tag" style="color:#A5B4FC;">AI That Hires Smarter.</span>
-                        </span>
+                    <div class="f-logo-pill mb-3">
+                        <img src="{% static 'images/logo/talentvault-logo.png' %}" alt="TalentVault">
                     </div>
                     <p class="tv-footer-tag">Reverse recruitment — define your next role once and let verified recruiters pitch you.</p>
                     <div class="d-flex gap-2 mt-4">
