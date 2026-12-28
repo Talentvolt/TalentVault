@@ -79,6 +79,58 @@ class CallingSheetEntryTestCase(TestCase):
         self.assertTrue(CandidateProfile.objects.filter(full_name="John Doe").exists())
         self.assertEqual(ApplicationStatusHistory.objects.filter(application=app).count(), 1)
 
+    def test_create_blank_joining_date_and_optional_fields(self):
+        res = self._post_entry(
+            self.manager,
+            self._base_payload(
+                joining_date="",
+                resume_url="",
+                current_ctc="",
+                expected_ctc="",
+                experience="",
+                notice_period="",
+                remarks="",
+                location="",
+                portal="",
+            ),
+        )
+        self.assertEqual(res.status_code, 201, res.content)
+        app = Application.objects.get(id=res.json()["row"]["id"])
+        self.assertIsNone(app.expected_joining_date)
+        self.assertIsNone(app.current_ctc)
+        self.assertIsNone(app.expected_ctc)
+        self.assertIsNone(app.total_experience)
+        self.assertIsNone(app.notice_period)
+
+    def test_create_null_joining_date(self):
+        res = self._post_entry(self.manager, self._base_payload(joining_date=None))
+        self.assertEqual(res.status_code, 201, res.content)
+        app = Application.objects.get(id=res.json()["row"]["id"])
+        self.assertIsNone(app.expected_joining_date)
+
+    def test_create_minimal_candidate_info(self):
+        res = self._post_entry(
+            self.manager,
+            {
+                "client_name": "Acme Corp",
+                "role": "Field Sales",
+                "candidate_name": "John Doe",
+            },
+        )
+        self.assertEqual(res.status_code, 201, res.content)
+        app = Application.objects.get(id=res.json()["row"]["id"])
+        self.assertEqual(app.candidate.full_name, "John Doe")
+        self.assertIsNone(app.expected_joining_date)
+
+    def test_inline_update_blank_joining_date(self):
+        res = self._post_entry(self.manager, self._base_payload(joining_date="2024-01-15"))
+        app_id = res.json()["row"]["id"]
+
+        patch = self._patch_entry(self.manager, app_id, {"joining_date": ""})
+        self.assertEqual(patch.status_code, 200, patch.content)
+        app = Application.objects.get(id=app_id)
+        self.assertIsNone(app.expected_joining_date)
+
     def test_create_requires_name_or_phone(self):
         res = self._post_entry(self.manager, self._base_payload(candidate_name="", contact_number=""))
         self.assertEqual(res.status_code, 400)

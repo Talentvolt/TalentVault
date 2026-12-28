@@ -437,7 +437,7 @@
                 }
 
                 const payload = {};
-                payload[field] = value === '' ? null : value;
+                payload[field] = value;
                 saveField(appId, payload, this, prev);
             });
         });
@@ -784,7 +784,7 @@
         }
 
         const payload = {
-            date: document.getElementById('ae-date').value || null,
+            date: document.getElementById('ae-date').value || '',
             client_name: client_name,
             role: role,
             sourcing_ta_id: CAN_EDIT_SOURCING_TA ? (document.getElementById('ae-ta').value || null) : null,
@@ -798,9 +798,9 @@
             experience: document.getElementById('ae-experience').value,
             notice_period: document.getElementById('ae-notice').value,
             stage: document.getElementById('ae-stage').value || 'SOURCED',
-            sub_status: document.getElementById('ae-sub-status').value || null,
+            sub_status: document.getElementById('ae-sub-status').value || '',
             remarks: document.getElementById('ae-remarks').value,
-            joining_date: document.getElementById('ae-joining').value || null,
+            joining_date: document.getElementById('ae-joining').value || '',
         };
         if (resumeState.resumeKey) { payload.resume_key = resumeState.resumeKey; }
 
