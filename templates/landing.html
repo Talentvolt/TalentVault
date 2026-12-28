@@ -1,7 +1,888 @@
-{% if request.GET.role == 'admin' %}
-    {% include 'landing_admin.html' %}
-{% elif request.GET.role == 'employer' %}
-    {% include 'landing_employer.html' %}
-{% else %}
-    {% include 'landing_candidate.html' %}
-{% endif %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalentVault — AI That Hires Smarter. | Stop applying. Let recruiters pitch you.</title>
+    <meta name="description" content="TalentVault flips hiring around: define your next role once and let verified recruiters pitch you. Confidential, AI-matched, and free for candidates.">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{% if request.is_secure %}https://{% else %}http://{% endif %}{{ request.get_host }}/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="TalentVault">
+    <meta property="og:title" content="TalentVault — AI That Hires Smarter.">
+    <meta property="og:description" content="Stop applying everywhere. Let recruiters pitch you.">
+    <meta property="og:url" content="{% if request.is_secure %}https://{% else %}http://{% endif %}{{ request.get_host }}/">
+
+    <link rel="icon" type="image/x-icon" href="{% static 'images/logo/favicon.ico' %}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{% static 'images/logo/favicon-32x32.png' %}">
+    <link rel="icon" type="image/png" sizes="48x48" href="{% static 'images/logo/favicon-48x48.png' %}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{% static 'images/logo/apple-touch-icon.png' %}">
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --blue: #0088FF;
+            --indigo: #4F46E5;
+            --violet: #7C3AED;
+            --navy: #0B122C;
+            --navy-2: #131C3F;
+            --ink: #0B122C;
+            --muted: #5B6B8C;
+            --line: #E6EAF2;
+            --bg: #F6F8FF;
+            --white: #ffffff;
+            --green: #16A34A;
+            --grad: linear-gradient(135deg, #0088FF 0%, #4F46E5 52%, #7C3AED 100%);
+            --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            --font-display: 'Sora', 'Plus Jakarta Sans', sans-serif;
+        }
+
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: var(--font-body);
+            color: var(--ink);
+            background: var(--bg);
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+        a { text-decoration: none; }
+
+        .grad-text {
+            background: var(--grad);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .grad-bg { background: var(--grad); }
+
+        /* ---------- TV mark ---------- */
+        .tv-mark {
+            width: 42px; height: 42px; border-radius: 12px;
+            background: var(--grad);
+            color: #fff; font-family: var(--font-display); font-weight: 800; font-size: 16px;
+            display: inline-flex; align-items: center; justify-content: center;
+            letter-spacing: -0.5px; flex-shrink: 0;
+            box-shadow: 0 8px 18px -8px rgba(79, 70, 229, .6);
+        }
+        .tv-brand { display: inline-flex; align-items: center; gap: 12px; }
+        .tv-brand-name { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; color: var(--ink); line-height: 1; }
+        .tv-brand-tag { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--indigo); margin-top: 3px; }
+
+        /* ---------- Buttons ---------- */
+        .tv-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            font-weight: 700; font-size: .95rem; line-height: 1;
+            padding: 13px 22px; border-radius: 12px; border: 1px solid transparent;
+            transition: all .2s ease; cursor: pointer; white-space: nowrap;
+        }
+        .tv-btn-primary { background: var(--grad); color: #fff; box-shadow: 0 12px 24px -12px rgba(79, 70, 229, .7); }
+        .tv-btn-primary:hover { color: #fff; transform: translateY(-2px); box-shadow: 0 16px 30px -12px rgba(124, 58, 237, .7); }
+        .tv-btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+        .tv-btn-ghost:hover { color: var(--indigo); border-color: var(--indigo); }
+        .tv-btn-light { background: #fff; color: var(--indigo); }
+        .tv-btn-light:hover { background: #eef1ff; color: var(--indigo); transform: translateY(-2px); }
+        .tv-btn-outline-light { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+        .tv-btn-outline-light:hover { background: rgba(255,255,255,.1); border-color: #fff; color: #fff; }
+
+        /* ---------- Navbar ---------- */
+        .tv-navbar {
+            position: sticky; top: 0; z-index: 1050;
+            background: rgba(255, 255, 255, .86);
+            backdrop-filter: blur(16px) saturate(160%);
+            -webkit-backdrop-filter: blur(16px) saturate(160%);
+            border-bottom: 1px solid rgba(11, 18, 44, .06);
+        }
+        .tv-navbar .nav-link { font-weight: 600; font-size: .95rem; color: var(--muted); padding: 8px 4px; }
+        .tv-navbar .nav-link:hover { color: var(--indigo); }
+
+        /* ---------- Hero ---------- */
+        .tv-hero {
+            position: relative; padding: 64px 0 96px; overflow: hidden;
+            background:
+                radial-gradient(58% 55% at 92% 6%, rgba(124, 58, 237, .12) 0%, transparent 60%),
+                radial-gradient(48% 48% at 4% 96%, rgba(0, 136, 255, .12) 0%, transparent 62%),
+                var(--bg);
+        }
+        .tv-badge {
+            display: inline-flex; align-items: center; gap: 8px;
+            background: #fff; border: 1px solid rgba(79, 70, 229, .22); color: var(--indigo);
+            font-weight: 700; font-size: .8rem; letter-spacing: .02em; padding: 8px 14px;
+            border-radius: 999px; margin-bottom: 22px; box-shadow: 0 2px 10px -2px rgba(79,70,229,.2);
+        }
+        .tv-badge .strike { color: #94a3b8; text-decoration: line-through; margin-right: 4px; }
+        .tv-badge .sep { color: #c7cbdc; margin: 0 2px; }
+        .tv-badge .free { color: var(--green); font-weight: 800; }
+
+        .tv-hero-title {
+            font-family: var(--font-display); font-weight: 800;
+            font-size: clamp(2.1rem, 4.5vw, 3.4rem); line-height: 1.08; letter-spacing: -.025em;
+            color: var(--navy); margin-bottom: 18px;
+        }
+        .tv-hero-sub { font-size: 1.08rem; line-height: 1.65; color: var(--muted); max-width: 520px; margin-bottom: 28px; }
+
+        .tv-trust-row { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 34px; padding-top: 26px; border-top: 1px solid rgba(11,18,44,.08); }
+        .tv-trust-item { display: flex; flex-direction: column; }
+        .tv-trust-value { font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; color: var(--navy); line-height: 1; }
+        .tv-trust-label { font-size: .82rem; color: var(--muted); font-weight: 600; margin-top: 5px; }
+
+        /* ---------- Intake card ---------- */
+        .tv-intake-card {
+            position: relative; background: #fff; border: 1px solid var(--line);
+            border-radius: 22px; padding: 30px 28px; box-shadow: 0 30px 70px -30px rgba(11, 18, 44, .35);
+        }
+        .tv-intake-card::before {
+            content: ""; position: absolute; inset: -1px; border-radius: 22px; padding: 1px;
+            background: var(--grad); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; opacity: .5;
+        }
+        .tv-intake-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+        .tv-intake-title { font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; color: var(--navy); }
+        .tv-intake-sub { font-size: .88rem; color: var(--muted); margin-bottom: 18px; }
+        .tv-lock-pill {
+            display: inline-flex; align-items: center; gap: 6px; font-size: .7rem; font-weight: 700;
+            color: var(--indigo); background: rgba(79, 70, 229, .08); border: 1px solid rgba(79,70,229,.16);
+            padding: 5px 10px; border-radius: 999px; letter-spacing: .03em; text-transform: uppercase;
+        }
+        .tv-steps { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+        .tv-step-pill {
+            flex: 1 1 auto; text-align: center; font-size: .74rem; font-weight: 700; color: var(--muted);
+            background: #F1F3FA; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+            transition: all .18s ease;
+        }
+        .tv-step-pill.active { color: #fff; background: var(--grad); border-color: transparent; }
+        .tv-step-pill.done { color: var(--green); background: rgba(22,163,74,.08); border-color: rgba(22,163,74,.2); }
+        .tv-step-pill .num { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(11,18,44,.08); margin-right: 6px; font-size: .7rem; }
+        .tv-step-pill.active .num { background: rgba(255,255,255,.24); }
+
+        .tv-field { margin-bottom: 14px; }
+        .tv-field label { font-size: .78rem; font-weight: 700; color: var(--ink); margin-bottom: 6px; display: block; }
+        .tv-field .form-control, .tv-field .form-select {
+            border-radius: 11px; border: 1px solid var(--line); padding: 11px 14px; font-size: .92rem; color: var(--ink);
+            background: #FBFBFE; transition: all .15s ease; height: auto;
+        }
+        .tv-field .form-control:focus, .tv-field .form-select:focus {
+            border-color: var(--indigo); box-shadow: 0 0 0 4px rgba(79, 70, 229, .12); background: #fff;
+        }
+        .tv-resume-note { font-size: .74rem; color: var(--muted); margin-top: 6px; }
+        .tv-intake-success { text-align: center; padding: 20px 6px; }
+        .tv-success-ring {
+            width: 64px; height: 64px; border-radius: 50%; background: var(--grad); color: #fff;
+            display: flex; align-items: center; justify-content: center; font-size: 1.7rem; margin: 0 auto 16px;
+            box-shadow: 0 16px 30px -14px rgba(79,70,229,.7);
+        }
+
+        /* ---------- Sections ---------- */
+        .tv-section { padding: 76px 0; }
+        .tv-section-head { max-width: 720px; margin: 0 auto 48px; text-align: center; }
+        .tv-eyebrow { display: inline-block; color: var(--indigo); font-weight: 700; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 12px; }
+        .tv-section-title { font-family: var(--font-display); font-weight: 800; font-size: clamp(1.65rem, 3vw, 2.35rem); letter-spacing: -.02em; color: var(--navy); margin-bottom: 12px; }
+        .tv-section-sub { color: var(--muted); font-size: 1.02rem; line-height: 1.65; margin: 0; }
+
+        /* ---------- Placed talent wave ---------- */
+        .tv-talent-section { background: linear-gradient(180deg, #fff 0%, #F2F4FF 100%); }
+        .tv-talent-card {
+            position: relative; background: #fff; border: 1px solid var(--line); border-radius: 20px;
+            padding: 28px 24px; height: 100%; overflow: hidden; transition: all .22s ease;
+        }
+        .tv-talent-card:hover { transform: translateY(-5px); box-shadow: 0 26px 54px -30px rgba(79, 70, 229, .45); border-color: rgba(79,70,229,.3); }
+        .tv-talent-wave { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: var(--grad); }
+        .tv-talent-avatar {
+            width: 54px; height: 54px; border-radius: 16px; color: #fff; font-family: var(--font-display);
+            font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; justify-content: center; margin-bottom: 16px;
+        }
+        .tv-talent-name { font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; color: var(--navy); margin: 0; }
+        .tv-talent-role { font-size: .9rem; font-weight: 600; color: var(--muted); margin: 4px 0 12px; }
+        .tv-talent-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+        .tv-pill {
+            display: inline-flex; align-items: center; gap: 6px; font-size: .76rem; font-weight: 700;
+            color: var(--indigo); background: rgba(79,70,229,.07); border: 1px solid rgba(79,70,229,.14);
+            padding: 6px 11px; border-radius: 999px;
+        }
+        .tv-pill-green { color: var(--green); background: rgba(22,163,74,.08); border-color: rgba(22,163,74,.16); }
+
+        /* ---------- Laptop showcase ---------- */
+        .tv-showcase { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+        .tv-laptop {
+            position: relative; max-width: 720px; margin: 0 auto;
+            background: var(--navy); border-radius: 20px; padding: 14px;
+            box-shadow: 0 40px 90px -40px rgba(11, 18, 44, .6);
+        }
+        .tv-laptop-screen { background: #0E152E; border-radius: 12px; padding: 24px; min-height: 300px; position: relative; overflow: hidden; }
+        .tv-laptop-bar { display: flex; gap: 6px; margin-bottom: 18px; }
+        .tv-laptop-bar span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); }
+        .tv-laptop-bar span:nth-child(1) { background: #f87171; }
+        .tv-laptop-bar span:nth-child(2) { background: #fbbf24; }
+        .tv-laptop-bar span:nth-child(3) { background: #34d399; }
+        .tv-float-card {
+            background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: 16px;
+        }
+        .tv-float-label { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #8CA0C8; }
+        .tv-float-value { font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; color: #fff; }
+        .tv-float-value small { font-size: .85rem; color: #8CA0C8; font-weight: 600; }
+        .tv-meter { height: 8px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
+        .tv-meter > div { height: 8px; border-radius: 999px; background: var(--grad); }
+        .tv-activity-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); }
+        .tv-activity-dot { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: .95rem; flex-shrink: 0; }
+        .tv-activity-title { color: #fff; font-size: .88rem; font-weight: 700; }
+        .tv-activity-sub { color: #8CA0C8; font-size: .78rem; }
+
+        /* ---------- AI panel ---------- */
+        .tv-ai-panel {
+            position: relative; background: var(--navy); border-radius: 30px; padding: 60px 52px; overflow: hidden; color: #fff;
+        }
+        .tv-ai-panel::before {
+            content: ""; position: absolute; inset: 0;
+            background:
+                radial-gradient(46% 56% at 92% 6%, rgba(124, 58, 237, .55) 0%, transparent 60%),
+                radial-gradient(42% 52% at 2% 100%, rgba(0, 136, 255, .4) 0%, transparent 62%);
+            pointer-events: none;
+        }
+        .tv-ai-panel > * { position: relative; z-index: 1; }
+        .tv-ai-eyebrow { color: #A5B4FC; font-weight: 700; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; }
+        .tv-ai-title { font-family: var(--font-display); font-weight: 800; font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -.02em; margin: 12px 0; color: #fff; }
+        .tv-ai-sub { color: #B6C2D9; font-size: 1rem; max-width: 620px; margin: 0 auto; }
+        .tv-ai-card { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 24px; height: 100%; transition: all .22s ease; }
+        .tv-ai-card:hover { background: rgba(255,255,255,.09); border-color: rgba(165,180,252,.5); transform: translateY(-3px); }
+        .tv-ai-icon { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; margin-bottom: 16px; background: rgba(165,180,252,.16); color: #A5B4FC; }
+        .tv-ai-card h3 { color: #fff; font-size: 1.02rem; font-weight: 700; margin-bottom: 8px; }
+        .tv-ai-card p { color: #AEBBD2; font-size: .9rem; line-height: 1.6; margin: 0; }
+
+        /* ---------- Open roles ---------- */
+        .tv-role-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px; height: 100%; color: var(--ink); transition: all .2s ease; display: flex; flex-direction: column; }
+        .tv-role-card:hover { border-color: rgba(79,70,229,.35); box-shadow: 0 22px 44px -26px rgba(79,70,229,.45); transform: translateY(-3px); color: var(--ink); }
+        .tv-role-title { font-weight: 700; font-size: 1.02rem; color: var(--navy); margin-bottom: 4px; }
+        .tv-role-company { font-size: .86rem; font-weight: 600; color: var(--indigo); margin-bottom: 12px; }
+        .tv-role-meta { font-size: .82rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+        .tv-role-meta + .tv-role-meta { margin-top: 6px; }
+
+        /* ---------- Companies marquee ---------- */
+        .tv-companies { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 56px 0; }
+        .tv-companies-title { text-align: center; font-size: .82rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin-bottom: 28px; }
+        .tv-marquee { overflow: hidden; position: relative; -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); }
+        .tv-marquee-track { display: flex; gap: 14px; width: max-content; animation: tvScroll 46s linear infinite; }
+        .tv-marquee:hover .tv-marquee-track { animation-play-state: paused; }
+        @keyframes tvScroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+        @media (prefers-reduced-motion: reduce) { .tv-marquee-track { animation: none !important; flex-wrap: wrap; justify-content: center; width: 100%; } .tv-marquee { mask-image: none; -webkit-mask-image: none; } }
+        .tv-logo-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; display: flex; align-items: center; justify-content: center; height: 80px; min-width: 170px; padding: 12px 16px; }
+        .tv-logo-card img { max-width: 78%; max-height: 42px; width: auto; height: auto; object-fit: contain; }
+
+        /* ---------- Footer ---------- */
+        .tv-footer { background: var(--navy); color: #94A3B8; padding: 66px 0 34px; border-top: 1px solid rgba(255,255,255,.08); }
+        .tv-footer .tv-brand-name { color: #fff; }
+        .tv-footer-tag { font-size: .88rem; color: #CBD5E1; max-width: 320px; }
+        .tv-social-btn { width: 42px; height: 42px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: #CBD5E1; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; transition: all .2s ease; }
+        .tv-social-btn:hover { background: rgba(255,255,255,.1); color: #fff; border-color: rgba(255,255,255,.28); transform: translateY(-2px); }
+        .tv-footer h6 { color: #fff; font-weight: 700; font-size: .95rem; margin-bottom: 18px; }
+        .tv-footer-link { display: block; color: #94A3B8; font-size: .92rem; margin-bottom: 13px; transition: color .18s ease; }
+        .tv-footer-link:hover { color: #fff; }
+        .tv-footer-bottom { border-top: 1px solid rgba(255,255,255,.08); margin-top: 46px; padding-top: 24px; }
+
+        /* ---------- Responsive ---------- */
+        @media (max-width: 991.98px) {
+            .tv-hero { padding: 48px 0 72px; }
+            .tv-section { padding: 60px 0; }
+            .tv-ai-panel { padding: 44px 28px; border-radius: 22px; }
+        }
+        @media (max-width: 575.98px) {
+            .tv-hero-title { font-size: 2rem; }
+            .tv-trust-row { gap: 18px; }
+            .tv-ai-panel { padding: 34px 20px; }
+            .tv-mark { width: 38px; height: 38px; font-size: 14px; }
+            .tv-step-pill { font-size: .68rem; padding: 8px 6px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- NAVBAR -->
+    <nav class="navbar navbar-expand-lg tv-navbar py-2">
+        <div class="container">
+            <a class="navbar-brand tv-brand" href="/">
+                <span class="tv-mark" aria-hidden="true">TV</span>
+                <span>
+                    <span class="tv-brand-name">TalentVault</span>
+                    <span class="tv-brand-tag">AI That Hires Smarter.</span>
+                </span>
+            </a>
+            <button class="navbar-toggler border-0 ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#tvNav" aria-controls="tvNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="tvNav">
+                <ul class="navbar-nav mx-auto mb-3 mb-lg-0 gap-lg-4">
+                    <li class="nav-item"><a class="nav-link" href="#intake">Define Your Role</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#placed-talent">Placed Talent</a></li>
+                    <li class="nav-item"><a class="nav-link" href="#open-roles">Open Roles</a></li>
+                </ul>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <a href="{% url 'frontend:employer_landing' %}" class="tv-btn tv-btn-ghost">For Employers</a>
+                    <a href="{% url 'employer_login' %}" class="tv-btn tv-btn-ghost d-none d-sm-inline-flex">Employer Login</a>
+                    <a href="{% url 'login_select' %}" class="tv-btn tv-btn-ghost">Login</a>
+                    <a href="{% url 'candidate_signup' %}" class="tv-btn tv-btn-primary">Register</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- HERO + INTAKE -->
+    <section class="tv-hero">
+        <div class="container">
+            <div class="row align-items-center g-5">
+                <div class="col-lg-6">
+                    <span class="tv-badge">
+                        <span class="strike">₹999</span><span>₹0</span>
+                        <span class="sep">|</span> LIMITED TIME OFFER
+                        <span class="sep">|</span> <span class="free">Candidate Fee Waived</span>
+                    </span>
+                    <h1 class="tv-hero-title">Stop applying everywhere. <span class="grad-text">Let recruiters pitch you.</span></h1>
+                    <p class="tv-hero-sub">
+                        TalentVault flips hiring around. Tell us the role you want once, and verified recruiters
+                        from top companies pitch you — confidentially, with your CTC and expectations kept private.
+                    </p>
+                    <div class="d-flex flex-wrap gap-3">
+                        <a href="#intake" class="tv-btn tv-btn-primary"><i class="bi bi-magic"></i> Define Your Next Role</a>
+                        <a href="{% url 'frontend:employer_landing' %}" class="tv-btn tv-btn-ghost">Hire Talent</a>
+                    </div>
+                    <div class="tv-trust-row">
+                        <div class="tv-trust-item"><span class="tv-trust-value">{{ active_jobs_count }}</span><span class="tv-trust-label">Open roles</span></div>
+                        <div class="tv-trust-item"><span class="tv-trust-value">{{ hiring_companies_count }}</span><span class="tv-trust-label">Hiring companies</span></div>
+                        <div class="tv-trust-item"><span class="tv-trust-value">{{ hiring_locations_count }}</span><span class="tv-trust-label">Hiring locations</span></div>
+                    </div>
+                </div>
+                <div class="col-lg-6" id="intake">
+                    <div class="tv-intake-card">
+                        <div class="tv-intake-head">
+                            <h2 class="tv-intake-title mb-0">Define Your Next Role</h2>
+                            <span class="tv-lock-pill ms-auto"><i class="bi bi-lock-fill"></i> Confidential</span>
+                        </div>
+                        <p class="tv-intake-sub">Three quick steps — preferences, contact &amp; resume, then book your slot.</p>
+
+                        <div class="tv-steps">
+                            <div class="tv-step-pill active" id="stepPill1"><span class="num">1</span> Preferences</div>
+                            <div class="tv-step-pill" id="stepPill2"><span class="num">2</span> Contact &amp; Resume</div>
+                            <div class="tv-step-pill" id="stepPill3"><span class="num">3</span> Book Your Slot</div>
+                        </div>
+
+                        <!-- Step 1: Preferences -->
+                        <form id="intakeStep1" novalidate>
+                            {% csrf_token %}
+                            <div class="row g-2">
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-role">Desired Job Role</label>
+                                        <input type="text" id="intake-role" class="form-control" placeholder="e.g. Inside Sales, Field Sales">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-industry">Industry</label>
+                                        <input type="text" id="intake-industry" class="form-control" placeholder="e.g. SaaS, Fintech, Automotive">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-city">Preferred City</label>
+                                        <input type="text" id="intake-city" class="form-control" placeholder="e.g. Mumbai, Noida">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-notice">Notice Period</label>
+                                        <select id="intake-notice" class="form-select">
+                                            <option value="">Select notice period</option>
+                                            <option value="0">0 Days (Immediate)</option>
+                                            <option value="15">15 Days</option>
+                                            <option value="30">30 Days</option>
+                                            <option value="60">60 Days</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-current">Current CTC</label>
+                                        <input type="text" id="intake-current" class="form-control" placeholder="e.g. 3 LPA / 30k">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-expected">Expected CTC</label>
+                                        <input type="text" id="intake-expected" class="form-control" placeholder="e.g. 5 LPA / 50k">
+                                    </div>
+                                </div>
+                            </div>
+                            <button type="submit" class="tv-btn tv-btn-primary w-100 mt-2"><i class="bi bi-send"></i> Save My Preferences</button>
+                        </form>
+
+                        <!-- Step 2: Contact & Resume -->
+                        <form id="intakeStep2" class="d-none" novalidate>
+                            <div class="row g-2">
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-name">Full Name</label>
+                                        <input type="text" id="intake-name" class="form-control" placeholder="e.g. John Doe">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-phone">Phone Number</label>
+                                        <input type="tel" id="intake-phone" class="form-control" placeholder="e.g. 9876543210">
+                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <div class="tv-field">
+                                        <label for="intake-email">Email</label>
+                                        <input type="email" id="intake-email" class="form-control" placeholder="e.g. john@example.com">
+                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <div class="tv-field">
+                                        <label for="intake-resume">Resume <span class="text-muted fw-normal">(optional)</span></label>
+                                        <input type="file" id="intake-resume" class="form-control" accept=".pdf,.doc,.docx">
+                                        <div class="tv-resume-note" id="intakeResumeNote">PDF, DOC or DOCX up to 10 MB — we'll only share it when you approve a pitch.</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 mt-2">
+                                <button type="button" class="tv-btn tv-btn-ghost" onclick="goStep(1)"><i class="bi bi-arrow-left"></i> Back</button>
+                                <button type="submit" class="tv-btn tv-btn-primary flex-grow-1"><i class="bi bi-arrow-right"></i> Save &amp; Continue</button>
+                            </div>
+                        </form>
+
+                        <!-- Step 3: Book Your Slot -->
+                        <form id="intakeStep3" class="d-none" novalidate>
+                            <div class="row g-2">
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-slot-date">Preferred Date</label>
+                                        <input type="date" id="intake-slot-date" class="form-control">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="tv-field">
+                                        <label for="intake-slot-window">Preferred Time</label>
+                                        <select id="intake-slot-window" class="form-select">
+                                            <option value="">Select a window</option>
+                                            <option value="Morning">Morning (9 AM – 12 PM)</option>
+                                            <option value="Afternoon">Afternoon (12 PM – 4 PM)</option>
+                                            <option value="Evening">Evening (4 PM – 7 PM)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 mt-2">
+                                <button type="button" class="tv-btn tv-btn-ghost" onclick="goStep(2)"><i class="bi bi-arrow-left"></i> Back</button>
+                                <button type="submit" class="tv-btn tv-btn-primary flex-grow-1"><i class="bi bi-calendar-check"></i> Book My Slot</button>
+                            </div>
+                        </form>
+
+                        <div id="intakeError" class="alert alert-danger py-2 small mt-3 mb-0 d-none"></div>
+
+                        <div id="intakeSuccess" class="tv-intake-success d-none">
+                            <div class="tv-success-ring"><i class="bi bi-check-lg"></i></div>
+                            <h3 class="h5 fw-bold" style="font-family: var(--font-display);">You're all set!</h3>
+                            <p class="text-muted small mb-0">Preferences saved and slot booked. Verified recruiters will start pitching you soon.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- PLACED TALENT -->
+    <section class="tv-section tv-talent-section" id="placed-talent">
+        <div class="container">
+            <div class="tv-section-head">
+                <span class="tv-eyebrow">Placed Talent</span>
+                <h2 class="tv-section-title">Recruiters came to them</h2>
+                <p class="tv-section-sub">They defined their next role on TalentVault — and were pitched, interviewed, and placed.</p>
+            </div>
+            <div class="row g-4">
+                <div class="col-md-4">
+                    <div class="tv-talent-card">
+                        <span class="tv-talent-wave"></span>
+                        <div class="tv-talent-avatar grad-bg">RV</div>
+                        <h3 class="tv-talent-name">Rahul Verma</h3>
+                        <p class="tv-talent-role">Field Sales Manager</p>
+                        <div class="tv-talent-meta">
+                            <span class="tv-pill"><i class="bi bi-building"></i> Cars24</span>
+                            <span class="tv-pill"><i class="bi bi-currency-rupee"></i> 6.5 LPA</span>
+                            <span class="tv-pill tv-pill-green"><i class="bi bi-check-circle-fill"></i> Placed</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="tv-talent-card">
+                        <span class="tv-talent-wave"></span>
+                        <div class="tv-talent-avatar grad-bg">NG</div>
+                        <h3 class="tv-talent-name">Neha Gupta</h3>
+                        <p class="tv-talent-role">Inside Sales Associate</p>
+                        <div class="tv-talent-meta">
+                            <span class="tv-pill"><i class="bi bi-building"></i> magicpin</span>
+                            <span class="tv-pill"><i class="bi bi-currency-rupee"></i> 4.2 LPA</span>
+                            <span class="tv-pill tv-pill-green"><i class="bi bi-check-circle-fill"></i> Placed</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="tv-talent-card">
+                        <span class="tv-talent-wave"></span>
+                        <div class="tv-talent-avatar grad-bg">VS</div>
+                        <h3 class="tv-talent-name">Vikram Singh</h3>
+                        <p class="tv-talent-role">Recruitment Advisor</p>
+                        <div class="tv-talent-meta">
+                            <span class="tv-pill"><i class="bi bi-building"></i> Work India</span>
+                            <span class="tv-pill"><i class="bi bi-currency-rupee"></i> 5.1 LPA</span>
+                            <span class="tv-pill tv-pill-green"><i class="bi bi-check-circle-fill"></i> Placed</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- LIVE RECRUITER ACTIVITY -->
+    <section class="tv-section tv-showcase">
+        <div class="container">
+            <div class="tv-section-head">
+                <span class="tv-eyebrow">Live Recruiter Activity</span>
+                <h2 class="tv-section-title">Recruiters are pitching right now</h2>
+                <p class="tv-section-sub">Your profile works while you sleep — matched, reviewed and shortlisted by active recruiters.</p>
+            </div>
+            <div class="tv-laptop">
+                <div class="tv-laptop-screen">
+                    <div class="tv-laptop-bar"><span></span><span></span><span></span></div>
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <div class="tv-float-card h-100">
+                                <div class="tv-float-label">AI Match</div>
+                                <div class="tv-float-value">92%</div>
+                                <div class="tv-meter mt-2 mb-4"><div style="width: 92%;"></div></div>
+                                <div class="tv-float-label">Profile Strength</div>
+                                <div class="tv-float-value">88<small>/100</small></div>
+                                <div class="tv-meter mt-2"><div style="width: 88%;"></div></div>
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <div class="tv-float-card h-100">
+                                <div class="tv-float-label mb-2">Job Activity</div>
+                                <div class="tv-activity-row">
+                                    <span class="tv-activity-dot" style="background: rgba(0,136,255,.2); color: #60a5fa;"><i class="bi bi-eye"></i></span>
+                                    <div><div class="tv-activity-title">Profile viewed by a recruiter</div><div class="tv-activity-sub">2 minutes ago</div></div>
+                                </div>
+                                <div class="tv-activity-row">
+                                    <span class="tv-activity-dot" style="background: rgba(124,58,237,.2); color: #c4b5fd;"><i class="bi bi-lightning-charge"></i></span>
+                                    <div><div class="tv-activity-title">3 new job matches</div><div class="tv-activity-sub">Based on your profile</div></div>
+                                </div>
+                                <div class="tv-activity-row">
+                                    <span class="tv-activity-dot" style="background: rgba(22,163,74,.2); color: #4ade80;"><i class="bi bi-calendar-check"></i></span>
+                                    <div><div class="tv-activity-title">Interview scheduled</div><div class="tv-activity-sub">Tomorrow, 11:00 AM</div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- TALENTVAULT AI -->
+    <section class="tv-section" style="padding-top: 0;">
+        <div class="container">
+            <div class="tv-ai-panel">
+                <div class="text-center mb-5">
+                    <span class="tv-ai-eyebrow">TalentVault AI</span>
+                    <h2 class="tv-ai-title">AI that hires smarter — for you</h2>
+                    <p class="tv-ai-sub">Our matching engine scores you against live roles and surfaces only the opportunities worth your time.</p>
+                </div>
+                <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4">
+                    <div class="col">
+                        <div class="tv-ai-card">
+                            <div class="tv-ai-icon"><i class="bi bi-bullseye"></i></div>
+                            <h3>AI Role Matching</h3>
+                            <p>Ranked against your skills, CTC and location so the best-fit recruiters find you first.</p>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="tv-ai-card">
+                            <div class="tv-ai-icon"><i class="bi bi-speedometer2"></i></div>
+                            <h3>Profile Strength</h3>
+                            <p>Clear guidance on what to complete next so you always stand out to hiring teams.</p>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="tv-ai-card">
+                            <div class="tv-ai-icon"><i class="bi bi-shield-check"></i></div>
+                            <h3>Confidential by Design</h3>
+                            <p>Your CTC, notice period and expectations stay private until you approve a pitch.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- OPEN ROLES THIS WEEK -->
+    <section class="tv-section" id="open-roles">
+        <div class="container">
+            <div class="tv-section-head">
+                <span class="tv-eyebrow">Open Roles This Week</span>
+                <h2 class="tv-section-title">Live opportunities, ready to pitch</h2>
+                <p class="tv-section-sub">A snapshot of roles our hiring partners are actively recruiting for.</p>
+            </div>
+            <div class="row g-4">
+                {% for job in open_roles %}
+                <div class="col-sm-6 col-lg-4">
+                    <a class="tv-role-card" href="{% url 'frontend:jobs' %}?search={{ job.title|urlencode }}">
+                        <div class="tv-role-title">{{ job.title }}</div>
+                        <div class="tv-role-company">{{ job.display_company }}</div>
+                        <div class="tv-role-meta"><i class="bi bi-geo-alt"></i> {{ job.location|default:"Remote" }}</div>
+                        {% if job.department %}
+                        <div class="tv-role-meta"><i class="bi bi-briefcase"></i> {{ job.department }}</div>
+                        {% endif %}
+                    </a>
+                </div>
+                {% empty %}
+                <div class="col-12 text-center text-muted">
+                    New roles will appear here as our hiring partners publish openings. Check back soon.
+                </div>
+                {% endfor %}
+            </div>
+            <div class="text-center mt-5">
+                <a href="{% url 'frontend:jobs' %}" class="tv-btn tv-btn-ghost"><i class="bi bi-search"></i> Browse all jobs</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- TRUSTED EMPLOYERS -->
+    <section class="tv-companies">
+        <div class="container">
+            <p class="tv-companies-title">Trusted by leading employers</p>
+            <div class="tv-marquee">
+                <div class="tv-marquee-track">
+                    {% for company in trusted_employers %}
+                    <a class="tv-logo-card" href="{{ company.website|default:'#' }}" target="_blank" rel="noopener noreferrer" title="{{ company.name }}">
+                        <img src="{% static company.logo %}" alt="{{ company.name }} Logo" loading="lazy">
+                    </a>
+                    {% endfor %}
+                    {% for company in trusted_employers %}
+                    <a class="tv-logo-card" href="{{ company.website|default:'#' }}" target="_blank" rel="noopener noreferrer" title="{{ company.name }}" aria-hidden="true">
+                        <img src="{% static company.logo %}" alt="" loading="lazy">
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FOOTER -->
+    <footer class="tv-footer">
+        <div class="container">
+            <div class="row g-5">
+                <div class="col-lg-4">
+                    <div class="tv-brand mb-3">
+                        <span class="tv-mark" aria-hidden="true">TV</span>
+                        <span>
+                            <span class="tv-brand-name">TalentVault</span>
+                            <span class="tv-brand-tag" style="color:#A5B4FC;">AI That Hires Smarter.</span>
+                        </span>
+                    </div>
+                    <p class="tv-footer-tag">Reverse recruitment — define your next role once and let verified recruiters pitch you.</p>
+                    <div class="d-flex gap-2 mt-4">
+                        <a href="https://www.linkedin.com/company/talent-vault-tech/about/?viewAsMember=true" target="_blank" rel="noopener noreferrer" class="tv-social-btn" title="LinkedIn" aria-label="LinkedIn"><i class="bi bi-linkedin"></i></a>
+                        <a href="https://www.instagram.com/talentvault2020?igsh=OWsydm1wMXdmZGtq" target="_blank" rel="noopener noreferrer" class="tv-social-btn" title="Instagram" aria-label="Instagram"><i class="bi bi-instagram"></i></a>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-md-4 col-lg-2">
+                    <h6>For Candidates</h6>
+                    <a href="#intake" class="tv-footer-link">Define Your Role</a>
+                    <a href="{% url 'frontend:jobs' %}" class="tv-footer-link">Browse Jobs</a>
+                    <a href="{% url 'candidate_login' %}" class="tv-footer-link">Candidate Login</a>
+                    <a href="{% url 'candidate_signup' %}" class="tv-footer-link">Candidate Sign Up</a>
+                </div>
+                <div class="col-sm-6 col-md-4 col-lg-2">
+                    <h6>For Employers</h6>
+                    <a href="{% url 'frontend:employer_landing' %}" class="tv-footer-link">Employer Solutions</a>
+                    <a href="{% url 'employer_login' %}" class="tv-footer-link">Employer Login</a>
+                    <a href="{% url 'employer_signup' %}" class="tv-footer-link">Employer Sign Up</a>
+                </div>
+                <div class="col-sm-6 col-md-4 col-lg-2">
+                    <h6>Company</h6>
+                    <a href="{% url 'frontend:privacy_policy' %}" class="tv-footer-link">Privacy Policy</a>
+                    <a href="{% url 'frontend:jobs' %}" class="tv-footer-link">Open Roles</a>
+                </div>
+                <div class="col-sm-6 col-md-4 col-lg-2">
+                    <h6>Get Started</h6>
+                    <a href="{% url 'candidate_signup' %}" class="tv-footer-link">Register Free</a>
+                    <a href="{% url 'login_select' %}" class="tv-footer-link">Login</a>
+                </div>
+            </div>
+
+            <div class="tv-footer-bottom d-flex flex-column flex-md-row justify-content-between align-items-center gap-3">
+                <span class="small">&copy; 2026 TalentVault Technologies. AI That Hires Smarter. All rights reserved.</span>
+                <span class="small">Stop applying everywhere. Let recruiters pitch you.</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const INTAKE_URL = '{% url "frontend:landing_intake" %}';
+        const CSRF_TOKEN = '{{ csrf_token }}';
+        let intakeId = null;
+
+        function showIntakeError(msg) {
+            const box = document.getElementById('intakeError');
+            box.textContent = msg;
+            box.classList.remove('d-none');
+        }
+        function hideIntakeError() {
+            document.getElementById('intakeError').classList.add('d-none');
+        }
+
+        function goStep(step) {
+            document.getElementById('intakeStep1').classList.toggle('d-none', step !== 1);
+            document.getElementById('intakeStep2').classList.toggle('d-none', step !== 2);
+            document.getElementById('intakeStep3').classList.toggle('d-none', step !== 3);
+            for (let i = 1; i <= 3; i++) {
+                const pill = document.getElementById('stepPill' + i);
+                pill.classList.toggle('active', i === step);
+                pill.classList.toggle('done', i < step);
+            }
+            hideIntakeError();
+        }
+
+        function setBusy(btn, busy, busyLabel, idleLabel) {
+            btn.disabled = busy;
+            btn.innerHTML = busy ? '<span class="spinner-border spinner-border-sm me-1"></span> ' + busyLabel : idleLabel;
+        }
+
+        function parseJsonResponse(res) {
+            return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+        }
+
+        function handleIntakeError(result) {
+            showIntakeError((result.data && result.data.error) || 'Something went wrong. Please try again.');
+        }
+
+        // Step 1: Preferences -> create intake, capture intake_id.
+        document.getElementById('intakeStep1').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const btn = this.querySelector('button[type="submit"]');
+            setBusy(btn, true, 'Saving…', '<i class="bi bi-send"></i> Save My Preferences');
+            const payload = {
+                desired_role: document.getElementById('intake-role').value,
+                industry: document.getElementById('intake-industry').value,
+                preferred_city: document.getElementById('intake-city').value,
+                current_ctc: document.getElementById('intake-current').value,
+                expected_ctc: document.getElementById('intake-expected').value,
+                notice_period: document.getElementById('intake-notice').value
+            };
+            fetch(INTAKE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                body: JSON.stringify(payload)
+            })
+                .then(parseJsonResponse)
+                .then(function (result) {
+                    setBusy(btn, false, '', '<i class="bi bi-send"></i> Save My Preferences');
+                    if (result.ok && result.data && result.data.status === 'success') {
+                        intakeId = result.data.intake_id;
+                        goStep(2);
+                    } else {
+                        handleIntakeError(result);
+                    }
+                })
+                .catch(function () {
+                    setBusy(btn, false, '', '<i class="bi bi-send"></i> Save My Preferences');
+                    showIntakeError('Network error. Please try again.');
+                });
+        });
+
+        // Step 2: Contact & Resume -> update intake.
+        document.getElementById('intakeStep2').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const btn = this.querySelector('button[type="submit"]');
+            setBusy(btn, true, 'Saving…', '<i class="bi bi-arrow-right"></i> Save &amp; Continue');
+            const fd = new FormData();
+            fd.append('intake_id', intakeId || '');
+            fd.append('full_name', document.getElementById('intake-name').value);
+            fd.append('email', document.getElementById('intake-email').value);
+            fd.append('phone', document.getElementById('intake-phone').value);
+            const fileInput = document.getElementById('intake-resume');
+            if (fileInput && fileInput.files && fileInput.files.length) {
+                fd.append('resume', fileInput.files[0]);
+            }
+            fetch(INTAKE_URL, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': CSRF_TOKEN },
+                body: fd
+            })
+                .then(parseJsonResponse)
+                .then(function (result) {
+                    setBusy(btn, false, '', '<i class="bi bi-arrow-right"></i> Save &amp; Continue');
+                    if (result.ok && result.data && result.data.status === 'success') {
+                        goStep(3);
+                    } else {
+                        handleIntakeError(result);
+                    }
+                })
+                .catch(function () {
+                    setBusy(btn, false, '', '<i class="bi bi-arrow-right"></i> Save &amp; Continue');
+                    showIntakeError('Network error. Please try again.');
+                });
+        });
+
+        // Step 3: Book slot -> save slot, show confirmation.
+        document.getElementById('intakeStep3').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const btn = this.querySelector('button[type="submit"]');
+            setBusy(btn, true, 'Booking…', '<i class="bi bi-calendar-check"></i> Book My Slot');
+            const payload = {
+                intake_id: intakeId,
+                slot_date: document.getElementById('intake-slot-date').value,
+                slot_window: document.getElementById('intake-slot-window').value
+            };
+            fetch(INTAKE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                body: JSON.stringify(payload)
+            })
+                .then(parseJsonResponse)
+                .then(function (result) {
+                    setBusy(btn, false, '', '<i class="bi bi-calendar-check"></i> Book My Slot');
+                    if (result.ok && result.data && result.data.status === 'success') {
+                        document.getElementById('intakeStep3').classList.add('d-none');
+                        document.querySelector('.tv-steps').classList.add('d-none');
+                        document.getElementById('intakeSuccess').classList.remove('d-none');
+                        hideIntakeError();
+                    } else {
+                        handleIntakeError(result);
+                    }
+                })
+                .catch(function () {
+                    setBusy(btn, false, '', '<i class="bi bi-calendar-check"></i> Book My Slot');
+                    showIntakeError('Network error. Please try again.');
+                });
+        });
+
+        // Show the chosen resume filename.
+        const resumeInput = document.getElementById('intake-resume');
+        if (resumeInput) {
+            resumeInput.addEventListener('change', function () {
+                const note = document.getElementById('intakeResumeNote');
+                if (this.files && this.files.length) {
+                    note.textContent = 'Attached: ' + this.files[0].name;
+                } else {
+                    note.textContent = 'PDF, DOC or DOCX up to 10 MB — we\'ll only share it when you approve a pitch.';
+                }
+            });
+        }
+    </script>
+</body>
+</html>

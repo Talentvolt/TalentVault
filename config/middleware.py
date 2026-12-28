@@ -32,6 +32,7 @@ PUBLIC_PREFIXES = (
     '/share/job/',
     '/share/candidate/',
     '/notifications/',
+    '/landing/',
     '/sitemap',
     '/robots.txt',
 )

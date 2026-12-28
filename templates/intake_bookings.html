@@ -1,0 +1,229 @@
+{% extends base_template|default:"layouts/recruiter_base.html" %}
+
+{% block title %}Slot Bookings | TalentVault{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div>
+        <h3 class="fw-bold m-0 text-dark"><i class="bi bi-calendar2-check me-2 text-primary"></i>Slot Bookings</h3>
+        <p class="text-secondary small mb-0 mt-1">Landing-page candidates who booked a slot — call, confirm and track their meetings.</p>
+    </div>
+    <a href="{% url 'frontend:intake_bookings' %}?status=PENDING" class="btn btn-outline-primary btn-sm shadow-xs">
+        <i class="bi bi-hourglass-split me-1"></i> Pending ({{ pending_count }})
+    </a>
+</div>
+
+<!-- Filters -->
+<form method="get" class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold text-secondary mb-1">Search</label>
+                <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Name, phone, email or role">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold text-secondary mb-1">Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All statuses</option>
+                    {% for value, label in statuses %}
+                    <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-semibold text-secondary mb-1">Slot Date</label>
+                <input type="date" name="slot_date" value="{{ slot_date_filter }}" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1"><i class="bi bi-funnel"></i> Filter</button>
+                <a href="{% url 'frontend:intake_bookings' %}" class="btn btn-outline-secondary btn-sm">Clear</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th class="text-nowrap">Candidate</th>
+                    <th class="text-nowrap">Phone</th>
+                    <th class="text-nowrap">Desired Role</th>
+                    <th class="text-nowrap">Industry / City</th>
+                    <th class="text-nowrap">CTC (Cur → Exp)</th>
+                    <th class="text-nowrap">Notice</th>
+                    <th class="text-nowrap">Resume</th>
+                    <th class="text-nowrap">Booked Slot</th>
+                    <th class="text-nowrap">Status</th>
+                    <th class="text-nowrap">Notes</th>
+                    <th class="text-nowrap">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for intake in intakes %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold text-dark">{{ intake.full_name|default:"—" }}</div>
+                        <div class="text-secondary small">{{ intake.email|default:"—" }}</div>
+                    </td>
+                    <td class="text-nowrap">
+                        {% if intake.phone %}<a href="tel:{{ intake.phone }}" class="text-decoration-none"><i class="bi bi-telephone me-1"></i>{{ intake.phone }}</a>{% else %}—{% endif %}
+                    </td>
+                    <td>{{ intake.desired_role|default:"—" }}</td>
+                    <td>
+                        <div>{{ intake.industry|default:"—" }}</div>
+                        <div class="text-secondary small">{{ intake.preferred_city|default:"—" }}</div>
+                    </td>
+                    <td class="text-nowrap">
+                        {{ intake.current_ctc|default:"—" }} → {{ intake.expected_ctc|default:"—" }}
+                    </td>
+                    <td>
+                        {% if intake.notice_period is not None %}{% if intake.notice_period == 0 %}Immediate{% else %}{{ intake.notice_period }} days{% endif %}{% else %}—{% endif %}
+                    </td>
+                    <td>
+                        {% if intake.resume %}
+                        <a href="{{ intake.resume.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-0 px-2 rounded-pill small">Download</a>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td class="text-nowrap">
+                        <div>{{ intake.slot_date|date:"d M Y"|default:"—" }}</div>
+                        <div class="text-secondary small">{{ intake.slot_window|default:"—" }}</div>
+                        {% if intake.meeting_datetime %}
+                        <div class="text-success small fw-semibold"><i class="bi bi-clock"></i> {{ intake.meeting_datetime|date:"d M Y, h:i A" }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if intake.status == 'PENDING' %}
+                        <span class="badge bg-warning text-dark">Pending</span>
+                        {% elif intake.status == 'CONFIRMED' %}
+                        <span class="badge bg-success">Confirmed</span>
+                        {% elif intake.status == 'COMPLETED' %}
+                        <span class="badge bg-primary">Completed</span>
+                        {% elif intake.status == 'NO_SHOW' %}
+                        <span class="badge bg-danger">No-Show</span>
+                        {% elif intake.status == 'CANCELLED' %}
+                        <span class="badge bg-secondary">Cancelled</span>
+                        {% else %}
+                        <span class="badge bg-light text-dark">{{ intake.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-secondary small" style="max-width: 180px;">{{ intake.recruiter_notes|default:"—"|truncatechars:80 }}</td>
+                    <td class="text-nowrap">
+                        <div class="d-flex flex-column gap-1">
+                            <button type="button" class="btn btn-sm btn-success shadow-xs" data-bs-toggle="modal" data-bs-target="#confirmModal"
+                                    data-id="{{ intake.id }}"
+                                    data-name="{{ intake.full_name|default:'Candidate'|escapejs }}"
+                                    data-role="{{ intake.desired_role|default:'your next role'|escapejs }}"
+                                    data-date="{{ intake.slot_date|date:'Y-m-d' }}">
+                                <i class="bi bi-check-circle me-1"></i>{% if intake.status == 'CONFIRMED' %}Reschedule{% else %}Confirm Meeting{% endif %}
+                            </button>
+                            <form method="post" action="{% url 'frontend:intake_booking_status' intake.id %}" class="d-flex gap-1">
+                                {% csrf_token %}
+                                <select name="status" class="form-select form-select-sm" style="min-width: 108px;">
+                                    <option value="">Status…</option>
+                                    {% for value, label in statuses %}
+                                    <option value="{{ value }}" {% if intake.status == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Update status"><i class="bi bi-check"></i></button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="11" class="text-center text-secondary py-5">
+                        No slot bookings found{% if q or status_filter or slot_date_filter %} for these filters{% endif %}.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if is_paginated %}
+<div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
+    <span class="text-secondary small">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} · {{ page_obj.paginator.count }} bookings</span>
+    <div class="d-flex gap-2">
+        {% if page_obj.has_previous %}
+        <a class="btn btn-sm btn-outline-secondary" href="?page={{ page_obj.previous_page_number }}&q={{ q|urlencode }}&status={{ status_filter|urlencode }}&slot_date={{ slot_date_filter|urlencode }}"><i class="bi bi-chevron-left"></i> Prev</a>
+        {% endif %}
+        {% if page_obj.has_next %}
+        <a class="btn btn-sm btn-outline-secondary" href="?page={{ page_obj.next_page_number }}&q={{ q|urlencode }}&status={{ status_filter|urlencode }}&slot_date={{ slot_date_filter|urlencode }}">Next <i class="bi bi-chevron-right"></i></a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Confirm Meeting Modal -->
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" id="confirmForm" action="">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-dark" id="confirmModalLabel"><i class="bi bi-check-circle me-2 text-success"></i>Confirm Meeting</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-secondary mb-3">
+                        Confirming for <span class="fw-semibold text-dark" id="confirmCandidate">candidate</span>
+                        — <span id="confirmRole">role</span>
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold">Meeting Date</label>
+                            <input type="date" name="meeting_date" id="meetingDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold">Meeting Time</label>
+                            <input type="time" name="meeting_time" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Mode</label>
+                            <select name="meeting_mode" class="form-select form-select-sm">
+                                <option value="">Select mode</option>
+                                {% for value, label in meeting_modes %}
+                                <option value="{{ value }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Meeting Link <span class="text-muted fw-normal">(optional)</span></label>
+                            <input type="url" name="meeting_link" class="form-control form-control-sm" placeholder="https://meet.google.com/...">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Remarks</label>
+                            <textarea name="remarks" class="form-control form-control-sm" rows="2" placeholder="Add a note for this candidate"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-check-circle me-1"></i> Confirm &amp; Notify</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const CONFIRM_BASE = '{% url "frontend:intake_bookings" %}';
+    document.getElementById('confirmModal').addEventListener('show.bs.modal', function (event) {
+        const btn = event.relatedTarget;
+        if (!btn) { return; }
+        const id = btn.getAttribute('data-id');
+        const name = btn.getAttribute('data-name');
+        const role = btn.getAttribute('data-role');
+        const date = btn.getAttribute('data-date');
+        document.getElementById('confirmForm').action = CONFIRM_BASE + id + '/confirm/';
+        document.getElementById('confirmCandidate').textContent = name;
+        document.getElementById('confirmRole').textContent = role;
+        document.getElementById('meetingDate').value = date || '';
+    });
+</script>
+{% endblock %}

@@ -6,6 +6,7 @@ import logging
 from decimal import Decimal
 from datetime import datetime
 from django.http import JsonResponse, HttpResponse, FileResponse, Http404, HttpResponseForbidden
+from django.utils.dateparse import parse_date, parse_time
 from django.views.generic import TemplateView, ListView, DetailView, View, CreateView, UpdateView, DeleteView
 from django.utils.decorators import method_decorator
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -55,7 +56,7 @@ from utils.tenant import (
     is_admin_user,
 )
 
-from apps.core.models import Location
+from apps.core.models import LandingIntake, Location
 from services.location_service import LocationService, UNIQUE_MASTER_LOCATIONS
 
 logger = logging.getLogger(__name__)
@@ -246,6 +247,13 @@ class LandingPageView(TemplateView):
         context['hiring_companies_count'] = len({job.company_id for job in active_jobs if job.company_id})
         context['hiring_locations_count'] = len(loc_counter)
 
+        # "Open Roles This Week" — latest live roles surfaced on the landing page.
+        context['open_roles'] = list(
+            Job.objects.filter(status='ACTIVE')
+            .select_related('company', 'client')
+            .order_by('-created_at')[:6]
+        )
+
         # Hero visual asset (hashed URL when collected, literal static path as fallback)
         try:
             from django.templatetags.static import static as _static_url
@@ -325,6 +333,231 @@ class LandingPageView(TemplateView):
 
         return context
 
+
+class LandingIntakeCreateView(View):
+    """POST: save a 3-step "Define Your Next Role" reverse-recruitment intake.
+
+    A single lenient endpoint drives the whole flow:
+
+      * Step 1 (preferences)  -> no ``intake_id`` -> creates the record and
+        returns ``intake_id``.
+      * Step 2 (contact)      -> ``intake_id`` + name/email/phone/resume ->
+        updates the same record (resume is optional and validated, never a blocker).
+      * Step 3 (book slot)    -> ``intake_id`` + slot_date/slot_window -> stores
+        the booked slot.
+
+    Every field is optional, so a blank or partial submission never fails with a
+    400/500. CSRF is enforced by middleware (the token is supplied by the landing
+    page). Accepts JSON or multipart/form-encoded bodies.
+    """
+
+    _FIELD_MAX = {
+        "desired_role": 255,
+        "industry": 150,
+        "preferred_city": 255,
+        "current_ctc": 50,
+        "expected_ctc": 50,
+        "full_name": 255,
+        "phone": 20,
+        "slot_window": 50,
+    }
+
+    def _read_body(self, request):
+        content_type = (request.content_type or "").lower()
+        if "application/json" in content_type:
+            try:
+                body = json.loads(request.body.decode("utf-8") or "{}")
+            except (ValueError, TypeError, UnicodeDecodeError):
+                return {}
+            return body if isinstance(body, dict) else {}
+        return request.POST
+
+    def _clean(self, body, key):
+        value = body.get(key)
+        if value is None:
+            return ""
+        return str(value).strip()[: self._FIELD_MAX[key]]
+
+    def post(self, request, *args, **kwargs):
+        body = self._read_body(request)
+
+        intake_id = (body.get("intake_id") or "").strip()
+        record = LandingIntake.objects.filter(id=intake_id).first() if intake_id else None
+        if record is None:
+            record = LandingIntake()
+
+        for key in ("desired_role", "industry", "preferred_city", "current_ctc", "expected_ctc", "full_name", "phone", "slot_window"):
+            if key in body:
+                setattr(record, key, self._clean(body, key))
+
+        if "email" in body:
+            value = body.get("email")
+            record.email = "" if value is None else str(value).strip()[:254]
+
+        if "notice_period" in body:
+            notice_raw = body.get("notice_period")
+            try:
+                record.notice_period = int(notice_raw) if notice_raw not in (None, "") else None
+            except (TypeError, ValueError):
+                record.notice_period = None
+
+        if "slot_date" in body:
+            record.slot_date = parse_date(str(body.get("slot_date") or "").strip()) or None
+
+        record.save()
+
+        resume_file = request.FILES.get("resume")
+        if resume_file is not None:
+            ext = os.path.splitext(resume_file.name or "")[1].lower()
+            if ext in (".pdf", ".doc", ".docx") and resume_file.size <= 10 * 1024 * 1024:
+                record.resume = resume_file
+                record.save(update_fields=["resume", "updated_at"])
+            else:
+                logger.warning("Ignoring invalid landing intake resume upload: %s", resume_file.name)
+
+        return JsonResponse({"status": "success", "intake_id": str(record.id)})
+
+
+class IntakeBookingsView(RecruiterRequiredMixin, ListView):
+    """List & filter landing-page slot bookings / intake leads (recruiter/admin)."""
+
+    model = LandingIntake
+    template_name = "intake_bookings.html"
+    context_object_name = "intakes"
+    paginate_by = 25
+
+    def get_queryset(self):
+        qs = LandingIntake.objects.all()
+
+        status = (self.request.GET.get("status") or "").strip()
+        if status in LandingIntake.IntakeStatus.values:
+            qs = qs.filter(status=status)
+
+        slot_date = (self.request.GET.get("slot_date") or "").strip()
+        if slot_date:
+            parsed = parse_date(slot_date)
+            if parsed:
+                qs = qs.filter(slot_date=parsed)
+
+        q = (self.request.GET.get("q") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(full_name__icontains=q)
+                | Q(email__icontains=q)
+                | Q(phone__icontains=q)
+                | Q(desired_role__icontains=q)
+            )
+
+        return qs.order_by("-created_at")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["base_template"] = "layouts/recruiter_base.html"
+        context["statuses"] = LandingIntake.IntakeStatus.choices
+        context["meeting_modes"] = LandingIntake.MeetingMode.choices
+        context["status_filter"] = (self.request.GET.get("status") or "").strip()
+        context["slot_date_filter"] = (self.request.GET.get("slot_date") or "").strip()
+        context["q"] = (self.request.GET.get("q") or "").strip()
+        context["pending_count"] = LandingIntake.objects.filter(
+            status=LandingIntake.IntakeStatus.PENDING
+        ).count()
+        return context
+
+
+class IntakeBookingConfirmView(RecruiterRequiredMixin, View):
+    """Confirm a booked slot: set status, meeting details, send email."""
+
+    def post(self, request, *args, **kwargs):
+        intake = get_object_or_404(LandingIntake, pk=kwargs["pk"])
+
+        mode = (request.POST.get("meeting_mode") or "").strip()
+        if mode not in LandingIntake.MeetingMode.values:
+            mode = ""
+        intake.meeting_mode = mode
+        intake.meeting_link = (request.POST.get("meeting_link") or "").strip()[:500]
+        intake.recruiter_notes = (request.POST.get("remarks") or "").strip()
+
+        meeting_date = parse_date((request.POST.get("meeting_date") or "").strip())
+        meeting_time = parse_time((request.POST.get("meeting_time") or "").strip())
+        if meeting_date:
+            meeting_datetime = datetime.combine(
+                meeting_date, meeting_time or datetime.min.time()
+            )
+            if settings.USE_TZ:
+                meeting_datetime = timezone.make_aware(meeting_datetime)
+            intake.meeting_datetime = meeting_datetime
+
+        intake.status = LandingIntake.IntakeStatus.CONFIRMED
+        intake.confirmed_at = timezone.now()
+        intake.assigned_recruiter = request.user
+        intake.save()
+
+        self._send_confirmation_email(intake)
+
+        messages.success(request, f"Meeting confirmed for {intake.full_name or 'candidate'}.")
+        return redirect("frontend:intake_bookings")
+
+    def _send_confirmation_email(self, intake):
+        if not intake.email:
+            return
+        display_datetime = (
+            intake.meeting_datetime.strftime("%d %b %Y, %I:%M %p")
+            if intake.meeting_datetime
+            else (f"{intake.slot_date} {intake.slot_window}" if intake.slot_date else "To be confirmed")
+        )
+        mode_label = dict(LandingIntake.MeetingMode.choices).get(intake.meeting_mode, "Call")
+        subject = f"Your TalentVault meeting is confirmed"
+        plain = (
+            f"Hi {intake.full_name or 'there'},\n\n"
+            f"Your meeting for the role '{intake.desired_role or 'your next role'}' is confirmed.\n"
+            f"Date & time: {display_datetime}\n"
+            f"Mode: {mode_label}\n"
+            + (f"Meeting link: {intake.meeting_link}\n" if intake.meeting_link else "")
+            + "\nThank you,\nTalentVault Team"
+        )
+        html = (
+            f"<p>Hi {intake.full_name or 'there'},</p>"
+            f"<p>Your meeting for <strong>{intake.desired_role or 'your next role'}</strong> is confirmed.</p>"
+            f"<p><strong>Date &amp; time:</strong> {display_datetime}<br>"
+            f"<strong>Mode:</strong> {mode_label}</p>"
+            + (f"<p><strong>Meeting link:</strong> <a href='{intake.meeting_link}'>{intake.meeting_link}</a></p>" if intake.meeting_link else "")
+            + "<p>Thank you,<br>TalentVault Team</p>"
+        )
+        try:
+            send_mail(
+                subject,
+                plain,
+                settings.DEFAULT_FROM_EMAIL,
+                [intake.email],
+                fail_silently=False,
+                html_message=html,
+            )
+        except Exception:
+            logger.exception("Failed to send intake confirmation email to %s", intake.email)
+
+
+class IntakeBookingStatusView(RecruiterRequiredMixin, View):
+    """Update the status of a booked slot (Completed / No-Show / Cancelled / etc.)."""
+
+    def post(self, request, *args, **kwargs):
+        intake = get_object_or_404(LandingIntake, pk=kwargs["pk"])
+
+        status = (request.POST.get("status") or "").strip()
+        if status not in LandingIntake.IntakeStatus.values:
+            messages.error(request, "Invalid status.")
+            return redirect("frontend:intake_bookings")
+
+        intake.status = status
+        notes = (request.POST.get("notes") or "").strip()
+        if notes:
+            intake.recruiter_notes = notes
+        intake.assigned_recruiter = request.user
+        if status == LandingIntake.IntakeStatus.CONFIRMED and not intake.confirmed_at:
+            intake.confirmed_at = timezone.now()
+        intake.save()
+
+        messages.success(request, f"Status updated to {intake.get_status_display()}.")
+        return redirect("frontend:intake_bookings")
 
 
 class PrivacyPolicyView(TemplateView):

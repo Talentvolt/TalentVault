@@ -1,0 +1,156 @@
+from datetime import date
+
+from django.core import mail
+from django.test import TestCase, Client
+from django.urls import reverse
+
+from apps.accounts.models import User
+from apps.core.models import LandingIntake
+
+
+class IntakeBookingsTestCase(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_superuser(
+            email="intake_admin@example.com", password="password123"
+        )
+        self.recruiter = User.objects.create_user(
+            email="intake_recruiter@example.com",
+            password="password123",
+            role=User.Role.RECRUITER,
+            recruiter_status=User.RecruiterStatus.ACTIVE,
+        )
+
+    def _make_intake(self, **overrides):
+        defaults = {
+            "full_name": "Rahul Verma",
+            "email": "rahul@example.com",
+            "phone": "9876543210",
+            "desired_role": "Field Sales",
+            "industry": "Automotive",
+            "preferred_city": "Mumbai",
+            "current_ctc": "3 LPA",
+            "expected_ctc": "5 LPA",
+            "notice_period": 30,
+            "slot_date": date(2026, 12, 30),
+            "slot_window": "Afternoon",
+        }
+        defaults.update(overrides)
+        return LandingIntake.objects.create(**defaults)
+
+    def test_sidebar_shows_slot_bookings_with_pending_badge(self):
+        self._make_intake(status=LandingIntake.IntakeStatus.PENDING)
+        self._make_intake(full_name="Neha Gupta", status=LandingIntake.IntakeStatus.CONFIRMED)
+
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse("frontend:admin_recruiter_approvals"))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode("utf-8")
+        self.assertIn("Slot Bookings", html)
+        self.assertIn('font-bold">1</span>', html)
+
+    def test_sidebar_shows_slot_bookings_for_recruiter(self):
+        self.client.force_login(self.recruiter)
+        res = self.client.get(reverse("frontend:recruiter_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode("utf-8")
+        self.assertIn("Slot Bookings", html)
+
+    def test_listing_requires_staff_or_recruiter(self):
+        res = self.client.get(reverse("frontend:intake_bookings"))
+        self.assertEqual(res.status_code, 302)
+
+        candidate = User.objects.create_user(
+            email="intake_candidate@example.com",
+            password="password123",
+            role=User.Role.CANDIDATE,
+        )
+        self.client.force_login(candidate)
+        res = self.client.get(reverse("frontend:intake_bookings"))
+        self.assertEqual(res.status_code, 302)
+
+    def test_listing_shows_booked_slots(self):
+        self._make_intake()
+        self._make_intake(full_name="Neha Gupta", desired_role="Inside Sales")
+
+        self.client.force_login(self.recruiter)
+        res = self.client.get(reverse("frontend:intake_bookings"))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode("utf-8")
+        self.assertIn("Rahul Verma", html)
+        self.assertIn("Neha Gupta", html)
+        self.assertIn("Field Sales", html)
+        self.assertIn("9876543210", html)
+        self.assertIn("tel:9876543210", html)
+
+    def test_listing_filters_by_status(self):
+        self._make_intake(status=LandingIntake.IntakeStatus.PENDING)
+        self._make_intake(
+            full_name="Vikram Singh",
+            status=LandingIntake.IntakeStatus.CONFIRMED,
+        )
+
+        self.client.force_login(self.recruiter)
+        res = self.client.get(reverse("frontend:intake_bookings") + "?status=PENDING")
+        html = res.content.decode("utf-8")
+        self.assertIn("Rahul Verma", html)
+        self.assertNotIn("Vikram Singh", html)
+
+    def test_confirm_meeting_updates_status_and_sends_email(self):
+        intake = self._make_intake(status=LandingIntake.IntakeStatus.PENDING)
+
+        self.client.force_login(self.recruiter)
+        res = self.client.post(
+            reverse("frontend:intake_booking_confirm", kwargs={"pk": intake.id}),
+            {
+                "meeting_date": "2026-12-30",
+                "meeting_time": "10:30",
+                "meeting_mode": "GOOGLE_MEET",
+                "meeting_link": "https://meet.google.com/abc-defg-hij",
+                "remarks": "Confirmed with candidate",
+            },
+        )
+        self.assertEqual(res.status_code, 302)
+
+        intake.refresh_from_db()
+        self.assertEqual(intake.status, LandingIntake.IntakeStatus.CONFIRMED)
+        self.assertEqual(intake.meeting_mode, "GOOGLE_MEET")
+        self.assertEqual(intake.meeting_link, "https://meet.google.com/abc-defg-hij")
+        self.assertEqual(intake.recruiter_notes, "Confirmed with candidate")
+        self.assertEqual(intake.assigned_recruiter, self.recruiter)
+        self.assertIsNotNone(intake.confirmed_at)
+        self.assertIsNotNone(intake.meeting_datetime)
+        self.assertEqual(intake.meeting_datetime.date(), date(2026, 12, 30))
+        self.assertEqual(intake.meeting_datetime.hour, 10)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["rahul@example.com"])
+        self.assertIn("Rahul Verma", mail.outbox[0].body)
+
+    def test_confirm_meeting_without_email_skips_email(self):
+        intake = self._make_intake(email="", status=LandingIntake.IntakeStatus.PENDING)
+
+        self.client.force_login(self.recruiter)
+        res = self.client.post(
+            reverse("frontend:intake_booking_confirm", kwargs={"pk": intake.id}),
+            {"meeting_mode": "PHONE_CALL"},
+        )
+        self.assertEqual(res.status_code, 302)
+
+        intake.refresh_from_db()
+        self.assertEqual(intake.status, LandingIntake.IntakeStatus.CONFIRMED)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_status_update_marks_no_show(self):
+        intake = self._make_intake(status=LandingIntake.IntakeStatus.PENDING)
+
+        self.client.force_login(self.recruiter)
+        res = self.client.post(
+            reverse("frontend:intake_booking_status", kwargs={"pk": intake.id}),
+            {"status": "NO_SHOW", "notes": "Did not attend"},
+        )
+        self.assertEqual(res.status_code, 302)
+
+        intake.refresh_from_db()
+        self.assertEqual(intake.status, LandingIntake.IntakeStatus.NO_SHOW)
+        self.assertEqual(intake.recruiter_notes, "Did not attend")

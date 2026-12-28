@@ -218,6 +218,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'django.template.context_processors.csrf',
                 'apps.notifications.context_processors.unread_notifications',
+                'apps.core.context_processors.pending_intake_count',
             ],
         },
     },
