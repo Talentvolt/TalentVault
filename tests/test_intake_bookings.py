@@ -1,6 +1,11 @@
+import shutil
+import tempfile
 from datetime import date
+from unittest.mock import patch
 
 from django.core import mail
+from django.core.files.storage import FileSystemStorage
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client
 from django.urls import reverse
 
@@ -154,3 +159,73 @@ class IntakeBookingsTestCase(TestCase):
         intake.refresh_from_db()
         self.assertEqual(intake.status, LandingIntake.IntakeStatus.NO_SHOW)
         self.assertEqual(intake.recruiter_notes, "Did not attend")
+
+    def test_resume_download_streams_for_recruiter(self):
+        tmpdir = tempfile.mkdtemp()
+        try:
+            storage = FileSystemStorage(location=tmpdir)
+            pdf = SimpleUploadedFile("resume.pdf", b"%PDF-1.4 streamed content", content_type="application/pdf")
+            with patch.object(LandingIntake._meta.get_field("resume"), "storage", storage):
+                intake = self._make_intake(resume=pdf)
+                self.client.force_login(self.recruiter)
+                res = self.client.get(
+                    reverse("frontend:intake_booking_resume", kwargs={"pk": intake.id})
+                )
+            self.assertEqual(res.status_code, 200)
+            self.assertIn("attachment", res.headers.get("Content-Disposition", ""))
+            self.assertIn("resume.pdf", res.headers.get("Content-Disposition", ""))
+            body = b"".join(res.streaming_content)
+            self.assertEqual(body, b"%PDF-1.4 streamed content")
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def test_resume_download_streams_for_admin(self):
+        tmpdir = tempfile.mkdtemp()
+        try:
+            storage = FileSystemStorage(location=tmpdir)
+            pdf = SimpleUploadedFile("resume.pdf", b"%PDF-1.4 admin content", content_type="application/pdf")
+            with patch.object(LandingIntake._meta.get_field("resume"), "storage", storage):
+                intake = self._make_intake(resume=pdf)
+                self.client.force_login(self.admin)
+                res = self.client.get(
+                    reverse("frontend:intake_booking_resume", kwargs={"pk": intake.id})
+                )
+            self.assertEqual(res.status_code, 200)
+            body = b"".join(res.streaming_content)
+            self.assertEqual(body, b"%PDF-1.4 admin content")
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def test_resume_download_missing_file_returns_404(self):
+        intake = self._make_intake()
+        self.client.force_login(self.recruiter)
+        res = self.client.get(
+            reverse("frontend:intake_booking_resume", kwargs={"pk": intake.id})
+        )
+        self.assertEqual(res.status_code, 404)
+
+    def test_resume_download_requires_auth(self):
+        tmpdir = tempfile.mkdtemp()
+        try:
+            storage = FileSystemStorage(location=tmpdir)
+            pdf = SimpleUploadedFile("resume.pdf", b"%PDF-1.4", content_type="application/pdf")
+            with patch.object(LandingIntake._meta.get_field("resume"), "storage", storage):
+                intake = self._make_intake(resume=pdf)
+            url = reverse("frontend:intake_booking_resume", kwargs={"pk": intake.id})
+
+            # Anonymous is redirected away.
+            self.client.logout()
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 302)
+
+            # Candidate is redirected away.
+            candidate = User.objects.create_user(
+                email="intake_candidate2@example.com",
+                password="password123",
+                role=User.Role.CANDIDATE,
+            )
+            self.client.force_login(candidate)
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 302)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)

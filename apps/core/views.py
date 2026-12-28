@@ -560,6 +560,30 @@ class IntakeBookingStatusView(RecruiterRequiredMixin, View):
         return redirect("frontend:intake_bookings")
 
 
+class IntakeBookingResumeDownloadView(RecruiterRequiredMixin, View):
+    """Stream a landing-intake resume to authorized recruiters/admins.
+
+    The S3 bucket is private, so we never link the raw ``resume.url`` — instead
+    we open the file through Django's storage backend (which supplies the right
+    credentials) and stream it as an attachment.
+    """
+
+    def get(self, request, *args, **kwargs):
+        intake = get_object_or_404(LandingIntake, pk=kwargs["pk"])
+
+        if not intake.resume or not intake.resume.name:
+            return HttpResponse("No resume file found for this booking.", status=404)
+
+        try:
+            resume_file = intake.resume.open("rb")
+        except Exception:
+            logger.exception("Failed to open landing intake resume %s", kwargs["pk"])
+            return HttpResponse("Resume file is not available.", status=404)
+
+        filename = os.path.basename(intake.resume.name)
+        return FileResponse(resume_file, as_attachment=True, filename=filename)
+
+
 class PrivacyPolicyView(TemplateView):
     """
     Public privacy policy page (no authentication required).

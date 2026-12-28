@@ -83,7 +83,7 @@
                     </td>
                     <td>
                         {% if intake.resume %}
-                        <a href="{{ intake.resume.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-0 px-2 rounded-pill small">Download</a>
+                        <a href="{% url 'frontend:intake_booking_resume' intake.id %}" class="btn btn-xs btn-outline-primary py-0 px-2 rounded-pill small">Download</a>
                         {% else %}—{% endif %}
                     </td>
                     <td class="text-nowrap">
