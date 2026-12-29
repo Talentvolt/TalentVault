@@ -471,12 +471,12 @@ EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes')
 EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False').lower() in ('true', '1', 'yes')
 EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', 15))
-EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', 'Support@talent-vault.in')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 
 # Sender Identity Configuration (Configurable via ENV, never hardcoded)
 EMAIL_FROM_NAME = os.environ.get('EMAIL_FROM_NAME', 'TalentVault').strip()
-EMAIL_FROM_ADDRESS = os.environ.get('EMAIL_FROM_ADDRESS', 'noreply@talent-vault.in').strip()
+EMAIL_FROM_ADDRESS = os.environ.get('EMAIL_FROM_ADDRESS', 'Support@talent-vault.in').strip()
 
 _env_default_from = os.environ.get('DEFAULT_FROM_EMAIL', '').strip()
 if _env_default_from:
@@ -491,6 +491,20 @@ else:
 
 SERVER_EMAIL = os.environ.get('SERVER_EMAIL', DEFAULT_FROM_EMAIL)
 SUPPORT_EMAIL = os.environ.get('SUPPORT_EMAIL', 'support@talent-vault.in')
+
+# Canonical support sender identity for booking confirmations. This is kept
+# deliberately independent of EMAIL_HOST_USER (the SMTP authentication account,
+# e.g. talentvault2020@gmail.com) so the confirmation email is always sent From
+# Support@talent-vault.in and never falls back to the authenticated mailbox.
+SUPPORT_EMAIL_ADDRESS = os.environ.get('SUPPORT_EMAIL_ADDRESS', 'Support@talent-vault.in')
+SUPPORT_FROM_EMAIL = os.environ.get('SUPPORT_FROM_EMAIL', f'TalentVault <{SUPPORT_EMAIL_ADDRESS}>')
+SUPPORT_REPLY_EMAIL = os.environ.get('SUPPORT_REPLY_EMAIL', SUPPORT_EMAIL_ADDRESS)
+
+# Local/test fallback: without an SMTP password we use the console backend so
+# emails never silently disappear during development. Django's test runner
+# overrides this with the locmem backend, keeping ``mail.outbox`` populated.
+if DEBUG and not EMAIL_HOST_PASSWORD:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 SITE_NAME = os.environ.get('SITE_NAME', 'TalentVault')
 SITE_DOMAIN = os.environ.get('SITE_DOMAIN', 'talent-vault.in')
 

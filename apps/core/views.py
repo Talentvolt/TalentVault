@@ -18,7 +18,7 @@ from django.urls import reverse, reverse_lazy
 from django.db import transaction
 from django.db.models import Count, Q, Avg, Prefetch
 from django.utils import timezone
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives, send_mail
 from django.conf import settings
 from apps.accounts.models import User
 from apps.jobs.models import Job
@@ -492,48 +492,86 @@ class IntakeBookingConfirmView(RecruiterRequiredMixin, View):
         intake.assigned_recruiter = request.user
         intake.save()
 
-        self._send_confirmation_email(intake)
+        sent = False
+        error = ""
+        if intake.email:
+            sent, error = self._send_confirmation_email(intake)
 
-        messages.success(request, f"Meeting confirmed for {intake.full_name or 'candidate'}.")
+        if sent:
+            messages.success(request, f"Meeting confirmed & email sent to {intake.email}.")
+        elif not intake.email:
+            messages.success(request, f"Meeting confirmed for {intake.full_name or 'candidate'} (no email on file).")
+        else:
+            messages.warning(request, f"Meeting confirmed, email failed: {error}")
+
         return redirect("frontend:intake_bookings")
 
     def _send_confirmation_email(self, intake):
+        """Send the confirmation email. Returns ``(sent: bool, error: str)``."""
         if not intake.email:
-            return
+            return False, "candidate has no email"
+
         display_datetime = (
             intake.meeting_datetime.strftime("%d %b %Y, %I:%M %p")
             if intake.meeting_datetime
             else (f"{intake.slot_date} {intake.slot_window}" if intake.slot_date else "To be confirmed")
         )
         mode_label = dict(LandingIntake.MeetingMode.choices).get(intake.meeting_mode, "Call")
-        subject = f"Your TalentVault meeting is confirmed"
+        name = intake.full_name or "there"
+        role = intake.desired_role or "your next role"
+
+        link_plain = f"Meeting link: {intake.meeting_link}\n" if intake.meeting_link else ""
+        link_html = (
+            f'<p><strong>Meeting link:</strong> <a href="{intake.meeting_link}">{intake.meeting_link}</a></p>'
+            if intake.meeting_link else ""
+        )
+        remarks_plain = f"Notes: {intake.recruiter_notes}\n" if intake.recruiter_notes else ""
+        remarks_html = (
+            f"<p><strong>Notes:</strong> {intake.recruiter_notes}</p>" if intake.recruiter_notes else ""
+        )
+
+        subject = "Your TalentVault meeting is confirmed"
         plain = (
-            f"Hi {intake.full_name or 'there'},\n\n"
-            f"Your meeting for the role '{intake.desired_role or 'your next role'}' is confirmed.\n"
+            f"Hi {name},\n\n"
+            f"Your meeting for the role '{role}' is confirmed.\n"
             f"Date & time: {display_datetime}\n"
             f"Mode: {mode_label}\n"
-            + (f"Meeting link: {intake.meeting_link}\n" if intake.meeting_link else "")
+            + link_plain
+            + remarks_plain
             + "\nThank you,\nTalentVault Team"
         )
         html = (
-            f"<p>Hi {intake.full_name or 'there'},</p>"
-            f"<p>Your meeting for <strong>{intake.desired_role or 'your next role'}</strong> is confirmed.</p>"
+            f"<p>Hi {name},</p>"
+            f"<p>Your meeting for <strong>{role}</strong> is confirmed.</p>"
             f"<p><strong>Date &amp; time:</strong> {display_datetime}<br>"
             f"<strong>Mode:</strong> {mode_label}</p>"
-            + (f"<p><strong>Meeting link:</strong> <a href='{intake.meeting_link}'>{intake.meeting_link}</a></p>" if intake.meeting_link else "")
+            + link_html
+            + remarks_html
             + "<p>Thank you,<br>TalentVault Team</p>"
         )
+
+        # The confirmation email is always sent From Support@talent-vault.in and
+        # never falls back to DEFAULT_FROM_EMAIL / EMAIL_HOST_USER (the SMTP auth
+        # account, e.g. talentvault2020@gmail.com).
+        from_email = getattr(settings, "SUPPORT_FROM_EMAIL", "") or "TalentVault <Support@talent-vault.in>"
+        reply_to = [getattr(settings, "SUPPORT_REPLY_EMAIL", "") or "Support@talent-vault.in"]
+
         try:
-            send_mail(
+            email = EmailMultiAlternatives(
                 subject,
                 plain,
-                settings.DEFAULT_FROM_EMAIL,
+                from_email,
                 [intake.email],
-                fail_silently=False,
-                html_message=html,
+                reply_to=reply_to,
             )
-        except Exception:
+            email.attach_alternative(html, "text/html")
+            email.send(fail_silently=False)
+        except Exception as exc:
             logger.exception("Failed to send intake confirmation email to %s", intake.email)
+            return False, str(exc)
+
+        logger.info("Sent intake confirmation email to %s for %s", intake.email, display_datetime)
+        return True, ""
 
 
 class IntakeBookingStatusView(RecruiterRequiredMixin, View):

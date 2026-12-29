@@ -148,9 +148,57 @@ class IntakeBookingsTestCase(TestCase):
         self.assertEqual(intake.meeting_datetime.date(), date(2026, 12, 30))
         self.assertEqual(intake.meeting_datetime.hour, 10)
 
+        # The email backend was called exactly once.
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, ["rahul@example.com"])
-        self.assertIn("Rahul Verma", mail.outbox[0].body)
+        message = mail.outbox[0]
+        # Sender is Support@talent-vault.in and never the SMTP auth account.
+        self.assertEqual(message.from_email, "TalentVault <Support@talent-vault.in>")
+        self.assertIn("Support@talent-vault.in", message.from_email)
+        self.assertNotIn("talentvault2020@gmail.com", message.from_email)
+        self.assertEqual(message.reply_to, ["Support@talent-vault.in"])
+        self.assertEqual(message.to, ["rahul@example.com"])
+        # Meeting link, date/time, mode and remarks are all present.
+        self.assertIn("https://meet.google.com/abc-defg-hij", message.body)
+        self.assertIn("30 Dec 2026, 10:30 AM", message.body)
+        self.assertIn("Google Meet", message.body)
+        self.assertIn("Confirmed with candidate", message.body)
+        self.assertIn("Rahul Verma", message.body)
+
+    def test_reschedule_resends_updated_confirmation_email(self):
+        intake = self._make_intake(status=LandingIntake.IntakeStatus.CONFIRMED)
+
+        self.client.force_login(self.recruiter)
+        first = self.client.post(
+            reverse("frontend:intake_booking_confirm", kwargs={"pk": intake.id}),
+            {
+                "meeting_date": "2026-12-30",
+                "meeting_time": "10:30",
+                "meeting_mode": "PHONE_CALL",
+            },
+        )
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+
+        second = self.client.post(
+            reverse("frontend:intake_booking_confirm", kwargs={"pk": intake.id}),
+            {
+                "meeting_date": "2026-12-31",
+                "meeting_time": "14:30",
+                "meeting_mode": "GOOGLE_MEET",
+                "meeting_link": "https://meet.google.com/updated-link",
+            },
+        )
+        self.assertEqual(second.status_code, 302)
+
+        intake.refresh_from_db()
+        self.assertEqual(intake.status, LandingIntake.IntakeStatus.CONFIRMED)
+        self.assertEqual(intake.meeting_datetime.hour, 14)
+        self.assertEqual(intake.meeting_link, "https://meet.google.com/updated-link")
+
+        # A second (updated) notification is sent.
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn("31 Dec 2026, 02:30 PM", mail.outbox[1].body)
+        self.assertIn("https://meet.google.com/updated-link", mail.outbox[1].body)
 
     def test_confirm_meeting_without_email_skips_email(self):
         intake = self._make_intake(email="", status=LandingIntake.IntakeStatus.PENDING)
