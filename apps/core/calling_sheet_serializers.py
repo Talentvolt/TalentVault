@@ -58,7 +58,7 @@ class BaseCallingSheetSerializer(serializers.Serializer):
     notice_period = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=50)
     resume_url = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=2000)
     stage = serializers.ChoiceField(choices=Application.RecruitmentStage.choices, required=False)
-    sub_status = serializers.ChoiceField(choices=Application.RecruitmentSubStatus.choices, required=False, allow_blank=True, allow_null=True)
+    sub_status = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=40)
     remarks = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     reason = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     date = serializers.CharField(required=False, allow_blank=True, allow_null=True)
@@ -86,13 +86,13 @@ class BaseCallingSheetSerializer(serializers.Serializer):
     def validate_joining_date(self, value):
         return _validate_date_field(value)
 
+    def validate_sub_status(self, value):
+        value = (value or "").strip()
+        if len(value) > 40:
+            raise serializers.ValidationError("Sub-status must be 40 characters or fewer.")
+        return value
+
     def validate(self, attrs):
-        stage = attrs.get("stage")
-        sub_status = attrs.get("sub_status")
-        if stage and sub_status:
-            allowed = [str(s) for s in Application.RECRUITMENT_SUB_STATUS_BY_STAGE.get(stage, [])]
-            if sub_status not in allowed:
-                raise serializers.ValidationError({"sub_status": "Invalid sub-status for the selected stage."})
         return attrs
 
 

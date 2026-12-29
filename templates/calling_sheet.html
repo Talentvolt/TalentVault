@@ -38,6 +38,9 @@
     .calling-sheet-table .form-select { width: auto; }
     .candidate-link { font-weight: 600; text-decoration: none; }
     .stage-badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.68rem; font-weight: 600; }
+    .cs-sub-status { border-radius: 999px; font-weight: 600; }
+    .cs-sub-status option { font-weight: 400; }
+    .cs-sub-status-custom { min-width: 150px; border-radius: 999px; }
     .cs-edit { border: 1px solid transparent; background: transparent; border-radius: 6px; }
     .cs-edit:hover { border-color: #cbd5e1; background: #fff; }
     .cs-edit:focus { outline: none; border-color: #6366f1; background: #fff; }
@@ -236,7 +239,15 @@
                         <div id="aeResumeStatus" class="small mt-1"></div>
                     </div>
                     <div class="col-6 col-md-3"><label class="form-label small mb-1">Stage</label><select id="ae-stage" class="form-select form-select-sm"></select></div>
-                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Sub-Status</label><select id="ae-sub-status" class="form-select form-select-sm"></select></div>
+                    <div class="col-6 col-md-3"><label class="form-label small mb-1">Sub-Status</label>
+                        <select id="ae-sub-status" class="form-select form-select-sm"></select>
+                        <div id="ae-sub-status-new-wrap" class="mt-1 d-none">
+                            <div class="input-group input-group-sm">
+                                <input type="text" id="ae-sub-status-new" class="form-control" placeholder="Custom status" maxlength="40">
+                                <button type="button" class="btn btn-outline-secondary" onclick="cancelSubStatusNew()" aria-label="Cancel custom status"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="col-12"><label class="form-label small mb-1">Remarks</label><textarea id="ae-remarks" class="form-control form-control-sm" rows="2"></textarea></div>
                     <div class="col-6 col-md-3"><label class="form-label small mb-1">Joining Date</label><input type="date" id="ae-joining" class="form-control form-control-sm"></div>
                 </form>
@@ -271,6 +282,7 @@
 <script>
     const CSRF_TOKEN = '{{ csrf_token }}';
     const SUB_STATUS_BY_STAGE = {{ sub_status_by_stage_json|safe }};
+    const SUB_STATUS_OPTIONS = {{ sub_status_options_json|safe }};
     const STAGES = {{ stages_json|safe }};
     const TAS = {{ tas_json|safe }};
     const CURRENT_TA_ID = '{{ current_ta_id }}';
@@ -287,7 +299,8 @@
     let state = { page: 1, pageSize: 50 };
     let resumeState = { file: null, resumeKey: '', parsedFields: null, autofilled: [] };
     let sheetOptions = { clients: [], roles: [], clientRoles: {} };
-    let addEntryState = { clientNew: false, roleNew: false };
+    let subStatusOptions = SUB_STATUS_OPTIONS || [];
+    let addEntryState = { clientNew: false, roleNew: false, subStatusNew: false };
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)
@@ -352,12 +365,44 @@
         }).join('');
     }
 
-    function subStatusSelectHtml(stage, selected) {
-        const subs = SUB_STATUS_BY_STAGE[stage] || [];
-        return subs.map(function (s) {
+    function subStatusSelectHtml(selected, selectedLabel) {
+        const subs = subStatusOptions || [];
+        const known = subs.some(function (s) { return s.value === selected; });
+        let html = '<option value="">Select…</option>';
+        if (selected && !known) {
+            const label = selectedLabel || selected;
+            html += '<option value="' + escapeHtml(selected) + '" selected>' + escapeHtml(label) + '</option>';
+        }
+        subs.forEach(function (s) {
             const sel = s.value === selected ? ' selected' : '';
-            return '<option value="' + escapeHtml(s.value) + '"' + sel + '>' + escapeHtml(s.label) + '</option>';
-        }).join('');
+            const style = s.color ? ' style="background-color:' + escapeHtml(s.color) + ';color:' + escapeHtml(s.text_color || '#334155') + ';"' : '';
+            html += '<option value="' + escapeHtml(s.value) + '"' + sel + style + '>' + escapeHtml(s.label) + '</option>';
+        });
+        html += '<option value="__custom__">+ Add custom status…</option>';
+        return html;
+    }
+
+    function subStatusColors(value) {
+        const found = (subStatusOptions || []).find(function (s) { return s.value === value; });
+        if (found && found.color) { return { bg: found.color, fg: found.text_color || '#334155' }; }
+        return null;
+    }
+
+    function applySubStatusStyle(el) {
+        const c = subStatusColors(el.value);
+        if (c) {
+            el.style.backgroundColor = c.bg;
+            el.style.color = c.fg;
+            el.style.borderColor = c.fg;
+        } else {
+            el.style.backgroundColor = '';
+            el.style.color = '';
+            el.style.borderColor = '';
+        }
+    }
+
+    function styleSubStatusSelects(scope) {
+        (scope || document).querySelectorAll('.cs-sub-status').forEach(applySubStatusStyle);
     }
 
     function taSelectHtml(selected, id) {
@@ -406,7 +451,7 @@
                 + '<td>' + editableInput(row.id, 'notice_period', row.notice_period) + '</td>'
                 + '<td>' + escapeHtml(row.screening_ta || '—') + '</td>'
                 + '<td><select class="form-select form-select-sm cs-edit cs-stage" data-app-id="' + escapeHtml(row.id) + '" data-field="stage" data-prev="' + escapeHtml(row.stage) + '">' + stageSelectHtml(row.stage) + '</select></td>'
-                + '<td><select class="form-select form-select-sm cs-edit cs-sub-status" data-app-id="' + escapeHtml(row.id) + '" data-field="sub_status" data-prev="' + escapeHtml(row.sub_status) + '">' + subStatusSelectHtml(row.stage, row.sub_status) + '</select></td>'
+                + '<td><select class="form-select form-select-sm cs-edit cs-sub-status" data-app-id="' + escapeHtml(row.id) + '" data-field="sub_status" data-prev="' + escapeHtml(row.sub_status) + '" data-label="' + escapeHtml(row.sub_status_label) + '">' + subStatusSelectHtml(row.sub_status, row.sub_status_label) + '</select></td>'
                 + '<td><input type="text" class="form-control form-control-sm cs-edit" style="min-width:140px;" data-app-id="' + escapeHtml(row.id) + '" data-field="reason" data-prev="' + escapeHtml(row.reason || '') + '" value="' + escapeHtml(row.reason || '') + '" placeholder="Add remark"></td>'
                 + '<td>' + (row.interview_status ? '<span class="stage-badge bg-primary-subtle text-primary">' + escapeHtml(row.interview_status) + '</span>' : '—') + '</td>'
                 + '<td><input type="date" class="form-control form-control-sm cs-edit" data-app-id="' + escapeHtml(row.id) + '" data-field="joining_date" data-prev="' + escapeHtml(row.joining_date || '') + '" value="' + escapeHtml(row.joining_date || '') + '"></td>'
@@ -414,6 +459,7 @@
         });
         tbody.innerHTML = html;
         bindInlineEditors();
+        styleSubStatusSelects(tbody);
     }
 
     function bindInlineEditors() {
@@ -427,13 +473,17 @@
                 const value = this.value;
 
                 if (field === 'stage') {
-                    const firstSub = (SUB_STATUS_BY_STAGE[value] || [])[0]?.value || '';
-                    const subSel = this.closest('tr').querySelector('.cs-sub-status');
-                    subSel.innerHTML = subStatusSelectHtml(value, firstSub);
-                    subSel.value = firstSub;
-                    subSel.dataset.prev = firstSub;
-                    saveField(appId, { stage: value, sub_status: firstSub }, this, prev);
+                    saveField(appId, { stage: value }, this, prev);
                     return;
+                }
+
+                if (field === 'sub_status' && value === '__custom__') {
+                    beginCustomSubStatus(this);
+                    return;
+                }
+
+                if (field === 'sub_status') {
+                    applySubStatusStyle(this);
                 }
 
                 const payload = {};
@@ -495,6 +545,91 @@
         }
     }
 
+    // ------------------------------------------------- Custom sub-status
+    function beginCustomSubStatus(selectEl) {
+        const td = selectEl.parentElement;
+        const appId = selectEl.dataset.appId;
+        const prev = selectEl.dataset.prev || '';
+        const prevLabel = selectEl.dataset.label || prev;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'form-control form-control-sm cs-edit cs-sub-status-custom';
+        input.dataset.appId = appId;
+        input.dataset.field = 'sub_status';
+        input.dataset.prev = prev;
+        input.maxLength = 40;
+        input.placeholder = 'Type custom status…';
+        td.replaceChild(input, selectEl);
+        input.focus();
+
+        let finished = false;
+        const commit = function () {
+            if (finished) { return; }
+            finished = true;
+            const value = input.value.trim();
+            if (!value) {
+                replaceSubStatusCell(input, appId, prev, prevLabel);
+                return;
+            }
+            saveCustomSubStatus(appId, value, prev, prevLabel, input);
+        };
+        input.addEventListener('blur', commit);
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { commit(); }
+            else if (e.key === 'Escape') { input.value = prev; commit(); }
+        });
+    }
+
+    function saveCustomSubStatus(appId, value, prev, prevLabel, inputEl) {
+        inputEl.classList.add('cs-saving');
+        setSaveStatus('Saving…', 'saving');
+
+        fetch(CREATE_URL + appId + '/', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify({ sub_status: value }),
+        })
+            .then(function (res) {
+                return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+            })
+            .then(function (result) {
+                inputEl.classList.remove('cs-saving');
+                if (!result.ok || result.data.status === 'error') {
+                    replaceSubStatusCell(inputEl, appId, prev, prevLabel);
+                    setSaveStatus('Error', 'error');
+                    if (typeof showToast === 'function') {
+                        showToast(result.data.error || 'Failed to save custom status.', 'danger');
+                    }
+                    return;
+                }
+                return refreshSheetOptions().then(function () {
+                    replaceSubStatusCell(inputEl, appId, value, value);
+                    setSaveStatus('Saved ✓', 'success');
+                    setTimeout(function () { setSaveStatus(''); }, 1800);
+                });
+            })
+            .catch(function () {
+                inputEl.classList.remove('cs-saving');
+                replaceSubStatusCell(inputEl, appId, prev, prevLabel);
+                setSaveStatus('Error', 'error');
+                if (typeof showToast === 'function') { showToast('Network error while saving.', 'danger'); }
+            });
+    }
+
+    function replaceSubStatusCell(el, appId, value, label) {
+        const td = el.parentElement;
+        const select = document.createElement('select');
+        select.className = 'form-select form-select-sm cs-edit cs-sub-status';
+        select.dataset.appId = appId;
+        select.dataset.field = 'sub_status';
+        select.dataset.prev = value;
+        select.dataset.label = label || value;
+        select.innerHTML = subStatusSelectHtml(value, label || value);
+        td.replaceChild(select, el);
+        applySubStatusStyle(select);
+        bindInlineEditors();
+    }
+
     // ------------------------------------------------------------ Add Entry
     function openAddEntry() {
         const modal = new bootstrap.Modal(document.getElementById('addEntryModal'));
@@ -503,6 +638,7 @@
         document.getElementById('ae-date').value = new Date().toISOString().slice(0, 10);
         resetResumeDropzone();
         resetClientRoleFields();
+        cancelSubStatusNew();
         populateStageSelects();
         populateClientSelect('');
         populateRoleSelect('', '');
@@ -511,7 +647,7 @@
     }
 
     function resetClientRoleFields() {
-        addEntryState = { clientNew: false, roleNew: false };
+        addEntryState = { clientNew: false, roleNew: false, subStatusNew: false };
         document.getElementById('ae-client-new').value = '';
         document.getElementById('ae-role-new').value = '';
         showNewInput('client', false);
@@ -555,9 +691,12 @@
     }
 
     function refreshSheetOptions() {
-        fetch(OPTIONS_URL, { headers: { 'X-CSRFToken': CSRF_TOKEN } })
+        return fetch(OPTIONS_URL, { headers: { 'X-CSRFToken': CSRF_TOKEN } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
+                if (data && Array.isArray(data.sub_statuses)) {
+                    subStatusOptions = data.sub_statuses;
+                }
                 sheetOptions = {
                     clients: (data && data.clients) || [],
                     roles: (data && data.roles) || [],
@@ -570,10 +709,28 @@
                 const prevRole = addEntryState.roleNew ? '' : roleSel.value;
                 populateClientSelect(prevClient);
                 populateRoleSelect(currentClientId(), prevRole);
+                refreshSubStatusSelects();
             })
             .catch(function () {
                 sheetOptions = { clients: [], roles: [], clientRoles: {} };
             });
+    }
+
+    function refreshSubStatusSelects() {
+        document.querySelectorAll('.cs-sub-status').forEach(function (sel) {
+            const prev = sel.dataset.prev || sel.value || '';
+            const label = sel.dataset.label || prev;
+            sel.innerHTML = subStatusSelectHtml(prev, label);
+            sel.value = prev;
+            applySubStatusStyle(sel);
+        });
+        const modalSel = document.getElementById('ae-sub-status');
+        if (modalSel && !addEntryState.subStatusNew) {
+            const prev = modalSel.value;
+            modalSel.innerHTML = subStatusSelectHtml(prev);
+            modalSel.value = prev;
+            applySubStatusStyle(modalSel);
+        }
     }
 
     function populateClientSelect(selectedName) {
@@ -739,7 +896,10 @@
         const stageSel = document.getElementById('ae-stage');
         stageSel.innerHTML = stageSelectHtml('SOURCED');
         stageSel.value = 'SOURCED';
-        document.getElementById('ae-sub-status').innerHTML = subStatusSelectHtml('SOURCED', 'NEW');
+        const subSel = document.getElementById('ae-sub-status');
+        subSel.innerHTML = subStatusSelectHtml('NEW');
+        subSel.value = 'NEW';
+        applySubStatusStyle(subSel);
         document.getElementById('ae-ta').innerHTML = taSelectHtml(CURRENT_TA_ID);
         document.getElementById('ae-ta').value = CURRENT_TA_ID;
     }
@@ -798,7 +958,9 @@
             experience: document.getElementById('ae-experience').value,
             notice_period: document.getElementById('ae-notice').value,
             stage: document.getElementById('ae-stage').value || 'SOURCED',
-            sub_status: document.getElementById('ae-sub-status').value || '',
+            sub_status: addEntryState.subStatusNew
+                ? document.getElementById('ae-sub-status-new').value.trim()
+                : (document.getElementById('ae-sub-status').value || ''),
             remarks: document.getElementById('ae-remarks').value,
             joining_date: document.getElementById('ae-joining').value || '',
         };
@@ -854,9 +1016,42 @@
     }
 
     document.getElementById('ae-stage').addEventListener('change', function () {
-        const firstSub = (SUB_STATUS_BY_STAGE[this.value] || [])[0]?.value || '';
-        document.getElementById('ae-sub-status').innerHTML = subStatusSelectHtml(this.value, firstSub);
+        // Sub-status is a flat, stage-independent list for the Calling Sheet.
     });
+
+    document.getElementById('ae-sub-status').addEventListener('change', function () {
+        if (this.value === '__custom__') {
+            addEntryState.subStatusNew = true;
+            this.value = '';
+            applySubStatusStyle(this);
+            showSubStatusNew(true);
+            return;
+        }
+        addEntryState.subStatusNew = false;
+        showSubStatusNew(false);
+        applySubStatusStyle(this);
+    });
+
+    function showSubStatusNew(show) {
+        const wrap = document.getElementById('ae-sub-status-new-wrap');
+        if (!wrap) { return; }
+        if (show) {
+            wrap.classList.remove('d-none');
+            const input = document.getElementById('ae-sub-status-new');
+            setTimeout(function () { if (input) { input.focus(); } }, 50);
+        } else {
+            wrap.classList.add('d-none');
+        }
+    }
+
+    function cancelSubStatusNew() {
+        addEntryState.subStatusNew = false;
+        document.getElementById('ae-sub-status-new').value = '';
+        showSubStatusNew(false);
+        const subSel = document.getElementById('ae-sub-status');
+        subSel.value = 'NEW';
+        applySubStatusStyle(subSel);
+    }
 
     document.getElementById('ae-client').addEventListener('change', function () {
         if (this.value === '__new__') {

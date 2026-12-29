@@ -6552,6 +6552,64 @@ def _calling_sheet_sub_status_map():
     return data
 
 
+def _calling_sheet_sub_status_options(user):
+    """Ordered Calling Sheet SUB-STATUS options.
+
+    Returns the flat "Working Sheet" call-disposition statuses (in order),
+    followed by the legacy values (New / Profile Updated / Duplicate) and any
+    custom sub-statuses already stored on tenant-scoped entries. Values are
+    deduplicated case-insensitively against both known values and known labels
+    so free-text custom statuses merge cleanly without polluting the dropdown
+    with the standardized recruitment journey sub-statuses.
+    """
+    from apps.applications.models import (
+        CALLING_SHEET_LEGACY_SUB_STATUS_ORDER,
+        CALLING_SHEET_SUB_STATUS_COLORS,
+        CALLING_SHEET_SUB_STATUS_ORDER,
+    )
+
+    known_values = {str(m.value) for m in Application.RecruitmentSubStatus}
+    known_labels = {str(m.label).strip().lower() for m in Application.RecruitmentSubStatus}
+
+    options = []
+    seen = set()
+
+    def add(value, label, custom=False):
+        value = (value or "").strip()
+        label = (label or "").strip()
+        key = value.lower()
+        if not value or key in seen:
+            return
+        seen.add(key)
+        colors = CALLING_SHEET_SUB_STATUS_COLORS.get(value, {})
+        options.append({
+            "value": value,
+            "label": label or value,
+            "custom": custom,
+            "color": colors.get("bg", ""),
+            "text_color": colors.get("fg", ""),
+        })
+
+    for sub in CALLING_SHEET_SUB_STATUS_ORDER:
+        add(str(sub.value), str(sub.label))
+    for sub in CALLING_SHEET_LEGACY_SUB_STATUS_ORDER:
+        add(str(sub.value), str(sub.label))
+
+    # Custom sub-statuses persisted on tenant-scoped entries. Skip any value
+    # that is already a known enum value or matches a known label (e.g. free
+    # text "not answering" vs the "Not Answering" label).
+    qs = get_tenant_applications_qs(user)
+    for value in qs.values_list("sub_status", flat=True).distinct():
+        value = (value or "").strip()
+        if not value:
+            continue
+        if value in known_values or value.lower() in known_labels:
+            continue
+        add(value, value, custom=True)
+
+    return options
+
+
 def _calling_sheet_client_options(user):
     qs = get_tenant_jobs_qs(user)
     return [
@@ -6682,6 +6740,7 @@ class CallingSheetView(RecruiterRequiredMixin, TemplateView):
             "can_edit_sourcing_ta": is_calling_sheet_manager(user),
             "stages": stages,
             "sub_status_by_stage_json": json.dumps(_calling_sheet_sub_status_map()),
+            "sub_status_options_json": json.dumps(_calling_sheet_sub_status_options(user)),
             "clients": _calling_sheet_client_options(user),
             "roles": _calling_sheet_role_options(user),
             "tas": tas,
@@ -6746,6 +6805,7 @@ class CallingSheetOptionsAPIView(RecruiterRequiredMixin, View):
         return JsonResponse({
             "stages": [{"value": v, "label": str(l)} for v, l in Application.RecruitmentStage.choices],
             "sub_status_by_stage": _calling_sheet_sub_status_map(),
+            "sub_statuses": _calling_sheet_sub_status_options(request.user),
             "clients": _calling_sheet_client_options(request.user),
             "roles": _calling_sheet_role_options(request.user),
             "client_roles": _calling_sheet_client_role_map(request.user),
