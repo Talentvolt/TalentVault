@@ -1,4 +1,5 @@
 {% extends base_template|default:"layouts/recruiter_base.html" %}
+{% load core_tags %}
 
 {% block title %}Slot Bookings | TalentVault{% endblock %}
 
@@ -88,7 +89,9 @@
                     </td>
                     <td class="text-nowrap">
                         <div>{{ intake.slot_date|date:"d M Y"|default:"—" }}</div>
-                        <div class="text-secondary small">{{ intake.slot_window|default:"—" }}</div>
+                        <div class="text-secondary small">
+                            {% if intake.slot_window %}<i class="bi bi-clock me-1"></i>{{ intake.slot_window|slot_time }}{% else %}—{% endif %}
+                        </div>
                         {% if intake.meeting_datetime %}
                         <div class="text-success small fw-semibold"><i class="bi bi-clock"></i> {{ intake.meeting_datetime|date:"d M Y, h:i A" }}</div>
                         {% endif %}
@@ -115,7 +118,8 @@
                                     data-id="{{ intake.id }}"
                                     data-name="{{ intake.full_name|default:'Candidate'|escapejs }}"
                                     data-role="{{ intake.desired_role|default:'your next role'|escapejs }}"
-                                    data-date="{{ intake.slot_date|date:'Y-m-d' }}">
+                                    data-date="{{ intake.slot_date|date:'Y-m-d' }}"
+                                    data-slot-window="{{ intake.slot_window|default:'' }}">
                                 <i class="bi bi-check-circle me-1"></i>{% if intake.status == 'CONFIRMED' %}Reschedule{% else %}Confirm Meeting{% endif %}
                             </button>
                             <form method="post" action="{% url 'frontend:intake_booking_status' intake.id %}" class="d-flex gap-1">
@@ -179,7 +183,7 @@
                         </div>
                         <div class="col-sm-6">
                             <label class="form-label small fw-semibold">Meeting Time</label>
-                            <input type="time" name="meeting_time" class="form-control form-control-sm">
+                            <input type="time" name="meeting_time" id="meetingTime" class="form-control form-control-sm">
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-semibold">Mode</label>
@@ -220,10 +224,24 @@
         const name = btn.getAttribute('data-name');
         const role = btn.getAttribute('data-role');
         const date = btn.getAttribute('data-date');
+        const slotWindow = btn.getAttribute('data-slot-window') || '';
         document.getElementById('confirmForm').action = CONFIRM_BASE + id + '/confirm/';
         document.getElementById('confirmCandidate').textContent = name;
         document.getElementById('confirmRole').textContent = role;
         document.getElementById('meetingDate').value = date || '';
+        const meetingTime = document.getElementById('meetingTime');
+        if (meetingTime) {
+            meetingTime.value = normalizeTime(slotWindow);
+        }
     });
+
+    function normalizeTime(raw) {
+        const m = /^(\d{1,2}):(\d{2})$/.exec(String(raw || '').trim());
+        if (!m) { return ''; }
+        const hour = parseInt(m[1], 10);
+        const minute = parseInt(m[2], 10);
+        if (hour > 23 || minute > 59) { return ''; }
+        return String(hour).padStart(2, '0') + ':' + m[2];
+    }
 </script>
 {% endblock %}

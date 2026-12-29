@@ -88,6 +88,26 @@ class IntakeBookingsTestCase(TestCase):
         self.assertIn("9876543210", html)
         self.assertIn("tel:9876543210", html)
 
+    def test_listing_formats_exact_time_and_prefills_meeting_time(self):
+        self._make_intake(slot_window="14:30")
+
+        self.client.force_login(self.recruiter)
+        res = self.client.get(reverse("frontend:intake_bookings"))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode("utf-8")
+        # Exact HH:MM is displayed as a 12-hour time and exposed for pre-fill.
+        self.assertIn("2:30 PM", html)
+        self.assertIn('data-slot-window="14:30"', html)
+
+    def test_listing_legacy_window_still_renders(self):
+        self._make_intake(slot_window="Afternoon")
+
+        self.client.force_login(self.recruiter)
+        res = self.client.get(reverse("frontend:intake_bookings"))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode("utf-8")
+        self.assertIn("Afternoon", html)
+
     def test_listing_filters_by_status(self):
         self._make_intake(status=LandingIntake.IntakeStatus.PENDING)
         self._make_intake(

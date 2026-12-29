@@ -139,6 +139,26 @@ class LandingIntakeTestCase(TestCase):
         self.assertEqual(str(intake.slot_date), "2026-12-30")
         self.assertEqual(intake.slot_window, "Afternoon")
 
+    def test_intake_step3_books_exact_time(self):
+        res = self._post_json({"desired_role": "Sales"})
+        intake_id = res.json()["intake_id"]
+
+        res2 = self._post_json({"intake_id": intake_id, "slot_date": "2026-12-30", "slot_window": "14:30"})
+        self.assertEqual(res2.status_code, 200, res2.content)
+
+        intake = LandingIntake.objects.get(id=intake_id)
+        self.assertEqual(intake.slot_window, "14:30")
+
+    def test_intake_step3_blank_time_is_allowed(self):
+        res = self._post_json({"desired_role": "Sales"})
+        intake_id = res.json()["intake_id"]
+
+        res2 = self._post_json({"intake_id": intake_id, "slot_date": "2026-12-30", "slot_window": ""})
+        self.assertEqual(res2.status_code, 200, res2.content)
+
+        intake = LandingIntake.objects.get(id=intake_id)
+        self.assertEqual(intake.slot_window, "")
+
     def test_intake_requires_csrf(self):
         csrf_client = Client(enforce_csrf_checks=True)
         res = csrf_client.post(
