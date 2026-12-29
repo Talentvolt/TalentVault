@@ -337,18 +337,16 @@ class LandingPageView(TemplateView):
 class LandingIntakeCreateView(View):
     """POST: save a 3-step "Define Your Next Role" reverse-recruitment intake.
 
-    A single lenient endpoint drives the whole flow:
+    A single endpoint drives the whole flow, one step per request:
 
-      * Step 1 (preferences)  -> no ``intake_id`` -> creates the record and
-        returns ``intake_id``.
-      * Step 2 (contact)      -> ``intake_id`` + name/email/phone/resume ->
-        updates the same record (resume is optional and validated, never a blocker).
-      * Step 3 (book slot)    -> ``intake_id`` + slot_date/slot_window -> stores
-        the booked slot.
+      * Step 1 (preferences)  -> creates the record and returns ``intake_id``.
+      * Step 2 (contact)      -> ``intake_id`` + name/email/phone/resume -> updates.
+      * Step 3 (book slot)    -> ``intake_id`` + slot_date/slot_window -> books.
 
-    Every field is optional, so a blank or partial submission never fails with a
-    400/500. CSRF is enforced by middleware (the token is supplied by the landing
-    page). Accepts JSON or multipart/form-encoded bodies.
+    All fields for the submitted step are required: a missing field returns a
+    400 with per-field error messages. CSRF is enforced by middleware (the token
+    is supplied by the landing page). Accepts JSON or multipart/form-encoded
+    bodies.
     """
 
     _FIELD_MAX = {
@@ -360,6 +358,12 @@ class LandingIntakeCreateView(View):
         "full_name": 255,
         "phone": 20,
         "slot_window": 50,
+    }
+
+    _REQUIRED_BY_STEP = {
+        1: ("desired_role", "industry", "preferred_city", "notice_period", "current_ctc", "expected_ctc"),
+        2: ("full_name", "email", "phone"),
+        3: ("slot_date", "slot_window"),
     }
 
     def _read_body(self, request):
@@ -378,8 +382,27 @@ class LandingIntakeCreateView(View):
             return ""
         return str(value).strip()[: self._FIELD_MAX[key]]
 
+    def _validate(self, step, body, request):
+        errors = {}
+        required = self._REQUIRED_BY_STEP.get(step, ())
+        for key in required:
+            if not str(body.get(key) or "").strip():
+                errors[key] = "This field is required."
+        if step == 2 and request.FILES.get("resume") is None:
+            errors["resume"] = "Resume is required."
+        return errors
+
     def post(self, request, *args, **kwargs):
         body = self._read_body(request)
+
+        try:
+            step = int(body.get("step") or 1)
+        except (TypeError, ValueError):
+            step = 1
+
+        errors = self._validate(step, body, request)
+        if errors:
+            return JsonResponse({"status": "error", "errors": errors}, status=400)
 
         intake_id = (body.get("intake_id") or "").strip()
         record = LandingIntake.objects.filter(id=intake_id).first() if intake_id else None
@@ -520,34 +543,55 @@ class IntakeBookingConfirmView(RecruiterRequiredMixin, View):
         name = intake.full_name or "there"
         role = intake.desired_role or "your next role"
 
-        link_plain = f"Meeting link: {intake.meeting_link}\n" if intake.meeting_link else ""
-        link_html = (
-            f'<p><strong>Meeting link:</strong> <a href="{intake.meeting_link}">{intake.meeting_link}</a></p>'
-            if intake.meeting_link else ""
-        )
-        remarks_plain = f"Notes: {intake.recruiter_notes}\n" if intake.recruiter_notes else ""
-        remarks_html = (
-            f"<p><strong>Notes:</strong> {intake.recruiter_notes}</p>" if intake.recruiter_notes else ""
-        )
+        subject = f"Profile Screening Confirmed — {role} | TalentVault"
 
-        subject = "Your TalentVault meeting is confirmed"
+        link_plain = f"Meeting Link: {intake.meeting_link}\n" if intake.meeting_link else ""
+        remarks_plain = f"Remarks: {intake.recruiter_notes}\n" if intake.recruiter_notes else ""
+
         plain = (
             f"Hi {name},\n\n"
-            f"Your meeting for the role '{role}' is confirmed.\n"
-            f"Date & time: {display_datetime}\n"
+            f"Good news — your Profile Screening for the role '{role}' is confirmed.\n\n"
+            f"Role: {role}\n"
+            f"Date & Time: {display_datetime}\n"
             f"Mode: {mode_label}\n"
             + link_plain
             + remarks_plain
             + "\nThank you,\nTalentVault Team"
         )
+
+        link_html = (
+            '<tr><td style="padding:12px 0;color:#64748b;font-size:13px;">Meeting Link</td>'
+            '<td style="padding:12px 0;">'
+            f'<a href="{intake.meeting_link}" style="display:inline-block;background:linear-gradient(135deg,#4F46E5,#7C3AED);color:#ffffff;text-decoration:none;font-weight:600;font-size:13px;padding:9px 16px;border-radius:8px;">Join Meeting</a>'
+            '</td></tr>'
+            if intake.meeting_link else ""
+        )
+        remarks_html = (
+            '<tr><td style="padding:12px 0;color:#64748b;font-size:13px;vertical-align:top;">Remarks</td>'
+            f'<td style="padding:12px 0;color:#334155;font-size:13px;">{intake.recruiter_notes}</td></tr>'
+            if intake.recruiter_notes else ""
+        )
+
         html = (
-            f"<p>Hi {name},</p>"
-            f"<p>Your meeting for <strong>{role}</strong> is confirmed.</p>"
-            f"<p><strong>Date &amp; time:</strong> {display_datetime}<br>"
-            f"<strong>Mode:</strong> {mode_label}</p>"
+            '<div style="max-width:600px;margin:0 auto;font-family:Arial,Helvetica,sans-serif;color:#1e293b;background:#f6f8ff;">'
+            '<div style="background:linear-gradient(135deg,#4F46E5 0%,#7C3AED 100%);padding:32px;border-radius:16px 16px 0 0;">'
+            '<div style="display:inline-block;background:rgba(255,255,255,0.18);color:#ffffff;font-size:11px;font-weight:700;letter-spacing:2px;padding:6px 14px;border-radius:999px;">PROFILE SCREENING CONFIRMED</div>'
+            '<h1 style="color:#ffffff;font-size:22px;margin:16px 0 6px;font-weight:800;">Your Profile Screening is Confirmed</h1>'
+            f'<p style="color:rgba(255,255,255,0.9);font-size:14px;margin:0;">Hi {name}, we\'ve locked in your screening for <strong>{role}</strong>.</p>'
+            '</div>'
+            '<div style="background:#ffffff;border:1px solid #eef2ff;border-top:0;padding:28px 32px;">'
+            '<table style="width:100%;border-collapse:collapse;">'
+            f'<tr><td style="padding:12px 0;color:#64748b;font-size:13px;">Role</td><td style="padding:12px 0;color:#1e293b;font-weight:600;font-size:14px;">{role}</td></tr>'
+            f'<tr><td style="padding:12px 0;color:#64748b;font-size:13px;">Date &amp; Time</td><td style="padding:12px 0;color:#1e293b;font-weight:600;font-size:14px;">{display_datetime}</td></tr>'
+            f'<tr><td style="padding:12px 0;color:#64748b;font-size:13px;">Mode</td><td style="padding:12px 0;color:#1e293b;font-weight:600;font-size:14px;">{mode_label}</td></tr>'
             + link_html
             + remarks_html
-            + "<p>Thank you,<br>TalentVault Team</p>"
+            + '</table>'
+            '</div>'
+            '<div style="padding:20px 32px;text-align:center;color:#94a3b8;font-size:12px;background:#ffffff;border:1px solid #eef2ff;border-top:0;border-radius:0 0 16px 16px;">'
+            'Thank you,<br><strong style="color:#4F46E5;">TalentVault Team</strong>'
+            '</div>'
+            '</div>'
         )
 
         # The confirmation email is always sent From Support@talent-vault.in and

@@ -151,6 +151,10 @@ class IntakeBookingsTestCase(TestCase):
         # The email backend was called exactly once.
         self.assertEqual(len(mail.outbox), 1)
         message = mail.outbox[0]
+        # Profile Screening subject/wording.
+        self.assertEqual(message.subject, "Profile Screening Confirmed — Field Sales | TalentVault")
+        self.assertIn("Profile Screening", message.body)
+        self.assertNotIn("Your TalentVault meeting is confirmed", message.subject)
         # Sender is Support@talent-vault.in and never the SMTP auth account.
         self.assertEqual(message.from_email, "TalentVault <Support@talent-vault.in>")
         self.assertIn("Support@talent-vault.in", message.from_email)
@@ -163,6 +167,10 @@ class IntakeBookingsTestCase(TestCase):
         self.assertIn("Google Meet", message.body)
         self.assertIn("Confirmed with candidate", message.body)
         self.assertIn("Rahul Verma", message.body)
+        # HTML alternative carries the modern card layout badge.
+        html_body = next((alt for alt, _ in message.alternatives if _ == "text/html"), "")
+        self.assertIn("PROFILE SCREENING CONFIRMED", html_body)
+        self.assertIn("Join Meeting", html_body)
 
     def test_reschedule_resends_updated_confirmation_email(self):
         intake = self._make_intake(status=LandingIntake.IntakeStatus.CONFIRMED)

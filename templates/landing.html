@@ -328,7 +328,6 @@
                 </ul>
                 <div class="d-flex align-items-center flex-wrap gap-2">
                     <a href="{% url 'frontend:employer_landing' %}" class="tv-btn tv-btn-ghost">For Employers</a>
-                    <a href="{% url 'employer_login' %}" class="tv-btn tv-btn-ghost d-none d-sm-inline-flex">Employer Login</a>
                     <a href="{% url 'login_select' %}" class="tv-btn tv-btn-ghost">Login</a>
                     <a href="{% url 'candidate_signup' %}" class="tv-btn tv-btn-primary">Register</a>
                 </div>
@@ -382,43 +381,49 @@
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-role">Desired Job Role</label>
-                                        <input type="text" id="intake-role" class="form-control" placeholder="e.g. Inside Sales, Field Sales">
+                                        <input type="text" id="intake-role" class="form-control" placeholder="e.g. Inside Sales, Field Sales" required>
+                                        <div class="invalid-feedback">Desired Job Role is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-industry">Industry</label>
-                                        <input type="text" id="intake-industry" class="form-control" placeholder="e.g. SaaS, Fintech, Automotive">
+                                        <input type="text" id="intake-industry" class="form-control" placeholder="e.g. SaaS, Fintech, Automotive" required>
+                                        <div class="invalid-feedback">Industry is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-city">Preferred City</label>
-                                        <input type="text" id="intake-city" class="form-control" placeholder="e.g. Mumbai, Noida">
+                                        <input type="text" id="intake-city" class="form-control" placeholder="e.g. Mumbai, Noida" required>
+                                        <div class="invalid-feedback">Preferred City is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-notice">Notice Period</label>
-                                        <select id="intake-notice" class="form-select">
+                                        <select id="intake-notice" class="form-select" required>
                                             <option value="">Select notice period</option>
                                             <option value="0">0 Days (Immediate)</option>
                                             <option value="15">15 Days</option>
                                             <option value="30">30 Days</option>
                                             <option value="60">60 Days</option>
                                         </select>
+                                        <div class="invalid-feedback">Notice Period is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-current">Current CTC</label>
-                                        <input type="text" id="intake-current" class="form-control" placeholder="e.g. 3 LPA / 30k">
+                                        <input type="text" id="intake-current" class="form-control" placeholder="e.g. 3 LPA / 30k" required>
+                                        <div class="invalid-feedback">Current CTC is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-expected">Expected CTC</label>
-                                        <input type="text" id="intake-expected" class="form-control" placeholder="e.g. 5 LPA / 50k">
+                                        <input type="text" id="intake-expected" class="form-control" placeholder="e.g. 5 LPA / 50k" required>
+                                        <div class="invalid-feedback">Expected CTC is required.</div>
                                     </div>
                                 </div>
                             </div>
@@ -431,25 +436,29 @@
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-name">Full Name</label>
-                                        <input type="text" id="intake-name" class="form-control" placeholder="e.g. John Doe">
+                                        <input type="text" id="intake-name" class="form-control" placeholder="e.g. John Doe" required>
+                                        <div class="invalid-feedback">Full Name is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-phone">Phone Number</label>
-                                        <input type="tel" id="intake-phone" class="form-control" placeholder="e.g. 9876543210">
+                                        <input type="tel" id="intake-phone" class="form-control" placeholder="e.g. 9876543210" required>
+                                        <div class="invalid-feedback">Phone Number is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-12">
                                     <div class="tv-field">
                                         <label for="intake-email">Email</label>
-                                        <input type="email" id="intake-email" class="form-control" placeholder="e.g. john@example.com">
+                                        <input type="email" id="intake-email" class="form-control" placeholder="e.g. john@example.com" required>
+                                        <div class="invalid-feedback">A valid Email is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-12">
                                     <div class="tv-field">
-                                        <label for="intake-resume">Resume <span class="text-muted fw-normal">(optional)</span></label>
-                                        <input type="file" id="intake-resume" class="form-control" accept=".pdf,.doc,.docx">
+                                        <label for="intake-resume">Resume</label>
+                                        <input type="file" id="intake-resume" class="form-control" accept=".pdf,.doc,.docx" required>
+                                        <div class="invalid-feedback">Resume is required.</div>
                                         <div class="tv-resume-note" id="intakeResumeNote">PDF, DOC or DOCX up to 10 MB — we'll only share it when you approve a pitch.</div>
                                     </div>
                                 </div>
@@ -466,13 +475,15 @@
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-slot-date">Preferred Date</label>
-                                        <input type="date" id="intake-slot-date" class="form-control">
+                                        <input type="date" id="intake-slot-date" class="form-control" required>
+                                        <div class="invalid-feedback">Preferred Date is required.</div>
                                     </div>
                                 </div>
                                 <div class="col-sm-6">
                                     <div class="tv-field">
                                         <label for="intake-slot-window">Preferred Time</label>
-                                        <input type="time" id="intake-slot-window" class="form-control">
+                                        <input type="time" id="intake-slot-window" class="form-control" required>
+                                        <div class="invalid-feedback">Preferred Time is required.</div>
                                     </div>
                                 </div>
                             </div>
@@ -742,6 +753,28 @@
             document.getElementById('intakeError').classList.add('d-none');
         }
 
+        function setFieldInvalid(el, invalid) {
+            el.classList.toggle('is-invalid', invalid);
+            const fb = el.parentElement ? el.parentElement.querySelector('.invalid-feedback') : null;
+            if (fb) { fb.style.display = invalid ? 'block' : 'none'; }
+        }
+        function fieldIsEmpty(el) {
+            if (!el) { return true; }
+            if (el.type === 'file') { return !el.files || !el.files.length; }
+            return !el.value || el.value.trim() === '';
+        }
+        function validateIntakeFields(ids) {
+            let valid = true;
+            ids.forEach(function (id) {
+                const el = document.getElementById(id);
+                if (!el) { return; }
+                const invalid = fieldIsEmpty(el);
+                setFieldInvalid(el, invalid);
+                if (invalid) { valid = false; }
+            });
+            return valid;
+        }
+
         function goStep(step) {
             document.getElementById('intakeStep1').classList.toggle('d-none', step !== 1);
             document.getElementById('intakeStep2').classList.toggle('d-none', step !== 2);
@@ -770,9 +803,14 @@
         // Step 1: Preferences -> create intake, capture intake_id.
         document.getElementById('intakeStep1').addEventListener('submit', function (e) {
             e.preventDefault();
+            if (!validateIntakeFields(['intake-role', 'intake-industry', 'intake-city', 'intake-notice', 'intake-current', 'intake-expected'])) {
+                showIntakeError('Please fill in all required fields before continuing.');
+                return;
+            }
             const btn = this.querySelector('button[type="submit"]');
             setBusy(btn, true, 'Saving…', '<i class="bi bi-send"></i> Save My Preferences');
             const payload = {
+                step: 1,
                 desired_role: document.getElementById('intake-role').value,
                 industry: document.getElementById('intake-industry').value,
                 preferred_city: document.getElementById('intake-city').value,
@@ -804,9 +842,14 @@
         // Step 2: Contact & Resume -> update intake.
         document.getElementById('intakeStep2').addEventListener('submit', function (e) {
             e.preventDefault();
+            if (!validateIntakeFields(['intake-name', 'intake-phone', 'intake-email', 'intake-resume'])) {
+                showIntakeError('Please fill in all required fields before continuing.');
+                return;
+            }
             const btn = this.querySelector('button[type="submit"]');
             setBusy(btn, true, 'Saving…', '<i class="bi bi-arrow-right"></i> Save &amp; Continue');
             const fd = new FormData();
+            fd.append('step', '2');
             fd.append('intake_id', intakeId || '');
             fd.append('full_name', document.getElementById('intake-name').value);
             fd.append('email', document.getElementById('intake-email').value);
@@ -838,9 +881,14 @@
         // Step 3: Book slot -> save slot, show confirmation.
         document.getElementById('intakeStep3').addEventListener('submit', function (e) {
             e.preventDefault();
+            if (!validateIntakeFields(['intake-slot-date', 'intake-slot-window'])) {
+                showIntakeError('Please select a date and time for your slot.');
+                return;
+            }
             const btn = this.querySelector('button[type="submit"]');
             setBusy(btn, true, 'Booking…', '<i class="bi bi-calendar-check"></i> Book My Slot');
             const payload = {
+                step: 3,
                 intake_id: intakeId,
                 slot_date: document.getElementById('intake-slot-date').value,
                 slot_window: document.getElementById('intake-slot-window').value
