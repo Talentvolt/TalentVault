@@ -115,6 +115,26 @@ class Application(BaseAppModel):
         SUCCESSFULLY_CLOSED = "SUCCESSFULLY_CLOSED", _("Successfully Closed")
         REPLACEMENT_REQUIRED = "REPLACEMENT_REQUIRED", _("Replacement Required")
 
+        # Calling Sheet "Working Sheet" call-disposition statuses (flat list).
+        INTERESTED = "INTERESTED", _("Interested")
+        NOT_ANSWERING = "NOT_ANSWERING", _("Not Answering")
+        ASKED_TO_CALL_BACK = "ASKED_TO_CALL_BACK", _("Asked to call back")
+        SWITCHED_OFF = "SWITCHED_OFF", _("Switched Off")
+        NUMBER_OUT_OF_SERVICE = "NUMBER_OUT_OF_SERVICE", _("Number out of Service")
+        NOT_REACHABLE = "NOT_REACHABLE", _("Not Reachable")
+        INCOMING_NOT_AVAILABLE = "INCOMING_NOT_AVAILABLE", _("Incoming not available")
+        REJECT = "REJECT", _("Reject")
+        BUSY_ON_ANOTHER_CALL = "BUSY_ON_ANOTHER_CALL", _("Busy on another call")
+        ATTEMPT_1 = "ATTEMPT_1", _("Attempt 1")
+        ATTEMPT_2 = "ATTEMPT_2", _("Attempt 2")
+        ATTEMPT_3 = "ATTEMPT_3", _("Attempt 3")
+        WRONG_NUMBER = "WRONG_NUMBER", _("Wrong Number")
+        CALL_DISCONNECTED = "CALL_DISCONNECTED", _("Call disconnected")
+        HIGH_CTC_EXPECTATION = "HIGH_CTC_EXPECTATION", _("High CTC Expectation")
+        HOLD = "HOLD", _("Hold")
+        LOCATION_ISSUE = "LOCATION_ISSUE", _("Location issue")
+        ALREADY_CONNECTED = "ALREADY_CONNECTED", _("already connected")
+
     # Sub-statuses allowed per standardized recruitment stage.
     RECRUITMENT_SUB_STATUS_BY_STAGE = {
         RecruitmentStage.SOURCED: [
@@ -387,6 +407,64 @@ class Application(BaseAppModel):
             return False
 
         return (now - anchor) > timedelta(days=3)
+
+
+# Ordered "Working Sheet" call-disposition sub-statuses shown in the Calling
+# Sheet SUB-STATUS dropdown (independent of recruitment stage). Legacy values
+# (New / Profile Updated / Duplicate) are appended so older rows stay valid.
+CALLING_SHEET_SUB_STATUS_ORDER = [
+    Application.RecruitmentSubStatus.INTERESTED,
+    Application.RecruitmentSubStatus.NOT_INTERESTED,
+    Application.RecruitmentSubStatus.NOT_ANSWERING,
+    Application.RecruitmentSubStatus.ASKED_TO_CALL_BACK,
+    Application.RecruitmentSubStatus.SWITCHED_OFF,
+    Application.RecruitmentSubStatus.NUMBER_OUT_OF_SERVICE,
+    Application.RecruitmentSubStatus.NOT_REACHABLE,
+    Application.RecruitmentSubStatus.INCOMING_NOT_AVAILABLE,
+    Application.RecruitmentSubStatus.REJECT,
+    Application.RecruitmentSubStatus.BUSY_ON_ANOTHER_CALL,
+    Application.RecruitmentSubStatus.ATTEMPT_1,
+    Application.RecruitmentSubStatus.ATTEMPT_2,
+    Application.RecruitmentSubStatus.ATTEMPT_3,
+    Application.RecruitmentSubStatus.WRONG_NUMBER,
+    Application.RecruitmentSubStatus.CALL_DISCONNECTED,
+    Application.RecruitmentSubStatus.HIGH_CTC_EXPECTATION,
+    Application.RecruitmentSubStatus.HOLD,
+    Application.RecruitmentSubStatus.LOCATION_ISSUE,
+    Application.RecruitmentSubStatus.ALREADY_CONNECTED,
+]
+
+CALLING_SHEET_LEGACY_SUB_STATUS_ORDER = [
+    Application.RecruitmentSubStatus.NEW,
+    Application.RecruitmentSubStatus.PROFILE_UPDATED,
+    Application.RecruitmentSubStatus.DUPLICATE,
+]
+
+# Subtle Excel-like badge colors (background, foreground) for known statuses.
+CALLING_SHEET_SUB_STATUS_COLORS = {
+    "INTERESTED": {"bg": "#e6f4ea", "fg": "#1e7e34"},
+    "NOT_INTERESTED": {"bg": "#fdecea", "fg": "#c0392b"},
+    "NOT_ANSWERING": {"bg": "#f1f3f5", "fg": "#495057"},
+    "ASKED_TO_CALL_BACK": {"bg": "#fff4e5", "fg": "#b26a00"},
+    "SWITCHED_OFF": {"bg": "#fdecea", "fg": "#c0392b"},
+    "NUMBER_OUT_OF_SERVICE": {"bg": "#fdecea", "fg": "#c0392b"},
+    "NOT_REACHABLE": {"bg": "#fdecea", "fg": "#c0392b"},
+    "INCOMING_NOT_AVAILABLE": {"bg": "#f1f3f5", "fg": "#495057"},
+    "REJECT": {"bg": "#fdecea", "fg": "#c0392b"},
+    "BUSY_ON_ANOTHER_CALL": {"bg": "#fff4e5", "fg": "#b26a00"},
+    "ATTEMPT_1": {"bg": "#e8f0fe", "fg": "#1a56db"},
+    "ATTEMPT_2": {"bg": "#e8f0fe", "fg": "#1a56db"},
+    "ATTEMPT_3": {"bg": "#e8f0fe", "fg": "#1a56db"},
+    "WRONG_NUMBER": {"bg": "#fdecea", "fg": "#c0392b"},
+    "CALL_DISCONNECTED": {"bg": "#fdecea", "fg": "#c0392b"},
+    "HIGH_CTC_EXPECTATION": {"bg": "#f3e8fd", "fg": "#7b2cbf"},
+    "HOLD": {"bg": "#fff8e1", "fg": "#8a6d00"},
+    "LOCATION_ISSUE": {"bg": "#ffede0", "fg": "#c25e00"},
+    "ALREADY_CONNECTED": {"bg": "#e0f5f4", "fg": "#0f766e"},
+    "NEW": {"bg": "#eef2ff", "fg": "#4338ca"},
+    "PROFILE_UPDATED": {"bg": "#eef2ff", "fg": "#4338ca"},
+    "DUPLICATE": {"bg": "#f1f3f5", "fg": "#495057"},
+}
 
 
 class ApplicationHistory(BaseAppModel):
