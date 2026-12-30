@@ -60,6 +60,23 @@
         font-size: 0.72rem;
         flex-shrink: 0;
     }
+    .ea-summary-row {
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+    }
+    .ea-summary-row:hover {
+        background-color: #f8fafc;
+    }
+    .ea-summary-row.active {
+        background-color: #eff6ff;
+    }
+    .ea-summary-row.active td {
+        border-bottom-color: #dbeafe;
+    }
+    .ea-summary-row.active .ea-avatar {
+        background-color: #2563eb;
+        color: #ffffff;
+    }
 </style>
 {% endblock %}
 
@@ -72,20 +89,28 @@
         <p class="text-secondary small mb-0 mt-1">Track every stage action performed by each employee.</p>
     </div>
 
-    <form method="GET" action="{% url 'frontend:employee_activity_dashboard' %}" class="d-flex flex-wrap align-items-center gap-2">
-        <select name="range" class="form-select form-select-sm fw-medium" style="width: auto;" onchange="this.form.submit()" aria-label="Date range">
+    <form id="filter-form" method="GET" action="{% url 'frontend:employee_activity_dashboard' %}" class="d-flex flex-wrap align-items-center gap-2">
+        <select id="range-select" name="range" class="form-select form-select-sm fw-medium" style="width: auto;" aria-label="Date range">
             <option value="all" {% if range_filter == 'all' %}selected{% endif %}>All Time</option>
             <option value="today" {% if range_filter == 'today' %}selected{% endif %}>Today</option>
             <option value="7d" {% if range_filter == '7d' %}selected{% endif %}>Last 7 Days</option>
             <option value="30d" {% if range_filter == '30d' %}selected{% endif %}>Last 30 Days</option>
+            <option value="custom" {% if range_filter == 'custom' %}selected{% endif %}>Custom</option>
         </select>
+        <span id="custom-date-fields" class="d-inline-flex align-items-center gap-1" style="{% if range_filter != 'custom' %}display: none !important;{% endif %}">
+            <label class="text-secondary small mb-0 fw-semibold" for="start-date-input">From</label>
+            <input type="date" id="start-date-input" name="start_date" value="{{ start_date }}" class="form-control form-control-sm" style="width: auto;" aria-label="Start date">
+            <label class="text-secondary small mb-0 fw-semibold" for="end-date-input">To</label>
+            <input type="date" id="end-date-input" name="end_date" value="{{ end_date }}" class="form-control form-control-sm" style="width: auto;" aria-label="End date">
+            <button type="submit" class="btn btn-sm btn-primary fw-semibold">Apply</button>
+        </span>
         <select name="employee" class="form-select form-select-sm fw-medium" style="width: auto;" onchange="this.form.submit()" aria-label="Employee filter">
             <option value="">All Employees</option>
             {% for e in employee_options %}
             <option value="{{ e.id }}" {% if emp_filter == e.id %}selected{% endif %}>{{ e.name }}</option>
             {% endfor %}
         </select>
-        {% if range_filter != 'all' or emp_filter %}<a href="{% url 'frontend:employee_activity_dashboard' %}" class="btn btn-sm btn-outline-secondary fw-semibold">Clear</a>{% endif %}
+        {% if range_filter != 'all' or emp_filter or start_date or end_date %}<a href="{% url 'frontend:employee_activity_dashboard' %}" class="btn btn-sm btn-outline-secondary fw-semibold">Clear</a>{% endif %}
     </form>
 </div>
 
@@ -93,7 +118,7 @@
 <div class="card ea-card mb-4 fade-in">
     <div class="ea-card-header d-flex align-items-center justify-content-between">
         <h6 class="fw-bold m-0 text-dark"><i class="bi bi-people me-2 text-primary"></i>Employee Summary</h6>
-        <span class="text-secondary small m-0">Click an employee to view their activity log below</span>
+        <span class="text-secondary small m-0">Single-click an employee to view their activity log below</span>
     </div>
     <div class="table-responsive">
         <table class="table ea-table align-middle mb-0" style="min-width: 1000px;">
@@ -111,12 +136,12 @@
             </thead>
             <tbody>
                 {% for row in summary_rows %}
-                <tr>
+                <tr class="ea-summary-row {% if emp_filter == row.id %}active{% endif %}" data-employee-id="{{ row.id }}" tabindex="0" role="button" aria-label="View activity log for {{ row.name }}">
                     <td class="ps-4">
-                        <a href="{% url 'frontend:employee_activity_dashboard' %}?employee={{ row.id }}&range={{ range_filter }}#activity-log" class="text-decoration-none d-inline-flex align-items-center gap-2">
+                        <span class="text-decoration-none d-inline-flex align-items-center gap-2">
                             <span class="ea-avatar">{{ row.name|slice:":1"|upper }}</span>
                             <span class="fw-semibold text-dark">{{ row.name }}</span>
-                        </a>
+                        </span>
                     </td>
                     <td class="text-center"><span class="ea-count-pill {% if not row.cvs_added %}zero{% endif %}">{{ row.cvs_added }}</span></td>
                     <td class="text-center"><span class="ea-count-pill {% if not row.shared %}zero{% endif %}">{{ row.shared }}</span></td>
@@ -142,8 +167,11 @@
 <!-- Drill-Down Activity Log -->
 <div class="card ea-card fade-in" id="activity-log">
     <div class="ea-card-header d-flex align-items-center justify-content-between">
-        <h6 class="fw-bold m-0 text-dark"><i class="bi bi-list-check me-2 text-primary"></i>Activity Log</h6>
-        <span class="text-secondary small m-0">{{ activity_log|length }} action{{ activity_log|length|pluralize }}</span>
+        <h6 class="fw-bold m-0 text-dark">
+            <i class="bi bi-list-check me-2 text-primary"></i>Activity Log
+            {% if selected_employee_name %}<span class="text-primary fw-semibold ms-1">— {{ selected_employee_name }}</span>{% endif %}
+        </h6>
+        <span id="activity-log-count" class="text-secondary small m-0">{{ activity_log|length }} action{{ activity_log|length|pluralize }}</span>
     </div>
     <div class="table-responsive">
         <table class="table ea-table align-middle mb-0" style="min-width: 1040px;">
@@ -157,7 +185,7 @@
                     <th class="text-end pe-4">Date &amp; Time</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="activity-log-body">
                 {% for row in activity_log %}
                 <tr>
                     <td class="ps-4 fw-semibold">{{ row.employee_name }}</td>
@@ -186,4 +214,148 @@
         </table>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    'use strict';
+
+    var form = document.getElementById('filter-form');
+    var rangeSelect = document.getElementById('range-select');
+    var customFields = document.getElementById('custom-date-fields');
+
+    function syncCustomFields() {
+        if (!rangeSelect || !customFields) return;
+        var isCustom = rangeSelect.value === 'custom';
+        customFields.style.display = isCustom ? '' : 'none';
+    }
+
+    function currentFilterParams() {
+        var params = new URLSearchParams();
+        if (rangeSelect) params.set('range', rangeSelect.value);
+        var emp = form.querySelector('[name=employee]');
+        if (emp && emp.value) params.set('employee', emp.value);
+        if (rangeSelect && rangeSelect.value === 'custom') {
+            var sd = form.querySelector('[name=start_date]');
+            var ed = form.querySelector('[name=end_date]');
+            if (sd && sd.value) params.set('start_date', sd.value);
+            if (ed && ed.value) params.set('end_date', ed.value);
+        }
+        return params;
+    }
+
+    if (rangeSelect) {
+        rangeSelect.addEventListener('change', function () {
+            if (rangeSelect.value === 'custom') {
+                syncCustomFields();
+                return;
+            }
+            var sd = form.querySelector('[name=start_date]');
+            var ed = form.querySelector('[name=end_date]');
+            if (sd) sd.value = '';
+            if (ed) ed.value = '';
+            form.submit();
+        });
+    }
+
+    syncCustomFields();
+
+    var tbody = document.getElementById('activity-log-body');
+    var countLabel = document.getElementById('activity-log-count');
+    var loadingToken = 0;
+
+    function esc(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function skeletonRow() {
+        return '<tr><td colspan="6" class="text-center py-5">' +
+            '<span class="spinner-border spinner-border-sm text-primary me-2" role="status" aria-hidden="true"></span>' +
+            '<span class="text-secondary">Loading activity log&hellip;</span>' +
+            '</td></tr>';
+    }
+
+    function emptyRow(message) {
+        return '<tr><td colspan="6" class="text-center py-5 text-secondary">' +
+            '<i class="bi bi-inbox fs-1 d-block mb-3 opacity-50"></i>' + esc(message) +
+            '</td></tr>';
+    }
+
+    function renderLog(data) {
+        var rows = data.rows || [];
+        countLabel.textContent = rows.length + ' action' + (rows.length === 1 ? '' : 's');
+        if (rows.length === 0) {
+            tbody.innerHTML = emptyRow('No activity recorded for the selected filters.');
+            return;
+        }
+        var html = rows.map(function (r) {
+            var reasonHtml = r.reason
+                ? '<span style="font-size:0.8rem; color:#991b1b;">' + esc(r.reason) + '</span>'
+                : '<span class="text-secondary small">&mdash;</span>';
+            return '<tr>' +
+                '<td class="ps-4 fw-semibold">' + esc(r.employee_name) + '</td>' +
+                '<td><a href="' + esc(r.candidate_url) + '" class="text-decoration-none text-dark fw-semibold">' + esc(r.candidate_name) + '</a></td>' +
+                '<td><div class="fw-semibold">' + esc(r.client_name) + '</div>' +
+                '<div class="text-secondary" style="font-size:0.74rem;">' + esc(r.job_title) + '</div></td>' +
+                '<td style="font-size:0.8rem;">' + esc(r.action) + '</td>' +
+                '<td>' + reasonHtml + '</td>' +
+                '<td class="text-end pe-4 text-secondary">' + esc(r.created_at) + '</td>' +
+                '</tr>';
+        }).join('');
+        tbody.innerHTML = html;
+    }
+
+    function selectEmployee(employeeId, rowEl) {
+        var allRows = document.querySelectorAll('.ea-summary-row');
+        allRows.forEach(function (r) { r.classList.remove('active'); });
+        if (rowEl) rowEl.classList.add('active');
+
+        tbody.innerHTML = skeletonRow();
+        countLabel.textContent = 'Loading\u2026';
+
+        var params = currentFilterParams();
+        params.set('employee', employeeId);
+        params.set('format', 'json');
+
+        var browserParams = new URLSearchParams(params.toString());
+        browserParams.delete('format');
+        history.replaceState(null, '', window.location.pathname + '?' + browserParams.toString() + '#activity-log');
+
+        var token = ++loadingToken;
+        var url = window.location.pathname + '?' + params.toString();
+
+        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (resp) { return resp.json(); })
+            .then(function (data) {
+                if (token !== loadingToken) return;
+                renderLog(data);
+            })
+            .catch(function () {
+                if (token !== loadingToken) return;
+                tbody.innerHTML = emptyRow('Failed to load activity log.');
+                countLabel.textContent = '0 actions';
+            });
+    }
+
+    document.querySelectorAll('.ea-summary-row').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+            // Ignore clicks on any inner links so they still work independently.
+            if (e.target.closest('a')) return;
+            selectEmployee(row.getAttribute('data-employee-id'), row);
+        });
+        row.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                selectEmployee(row.getAttribute('data-employee-id'), row);
+            }
+        });
+    });
+})();
+</script>
 {% endblock %}

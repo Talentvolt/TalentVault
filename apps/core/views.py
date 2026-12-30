@@ -16,7 +16,8 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.db import transaction
-from django.db.models import Count, Q, Avg, Prefetch
+from django.db.models import Count, Q, Avg, Prefetch, Case, When, Sum, IntegerField
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.core.mail import EmailMultiAlternatives, send_mail
 from django.conf import settings
@@ -6224,28 +6225,74 @@ class EmployeeActivityDashboardView(RecruiterRequiredMixin, TemplateView):
     """
     template_name = 'employee_activity_dashboard.html'
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        user = self.request.user
+    LOG_CAP = 200
 
-        range_filter = self.request.GET.get('range', 'all').strip().lower()
-        emp_filter = self.request.GET.get('employee', '').strip()
+    def _resolve_filters(self):
+        request = self.request
+        range_filter = request.GET.get('range', 'all').strip().lower()
+        emp_filter = request.GET.get('employee', '').strip()
         if emp_filter:
             import uuid as _uuid
             try:
                 _uuid.UUID(emp_filter)
             except (ValueError, AttributeError):
                 emp_filter = ''
+        start_date_str = request.GET.get('start_date', '').strip()
+        end_date_str = request.GET.get('end_date', '').strip()
+        return range_filter, emp_filter, start_date_str, end_date_str
 
+    def _date_bounds(self, range_filter, start_date_str, end_date_str):
         from datetime import timedelta
         now = timezone.now()
         start = None
+        end = None
         if range_filter == 'today':
             start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         elif range_filter == '7d':
             start = now - timedelta(days=7)
         elif range_filter == '30d':
             start = now - timedelta(days=30)
+        elif range_filter == 'custom':
+            s = parse_date(start_date_str)
+            e = parse_date(end_date_str)
+            if s and e and s > e:
+                s, e = e, s
+            if s:
+                start = timezone.make_aware(datetime.combine(s, datetime.min.time()))
+            if e:
+                end = timezone.make_aware(datetime.combine(e, datetime.min.time())) + timedelta(days=1)
+        return start, end
+
+    def get(self, request, *args, **kwargs):
+        context = self.get_context_data(**kwargs)
+        if request.GET.get('format') == 'json':
+            rows = []
+            for r in context['activity_log']:
+                rows.append({
+                    'employee_name': r['employee_name'],
+                    'candidate_id': str(r['candidate_id']),
+                    'candidate_name': r['candidate_name'],
+                    'candidate_url': r['candidate_url'],
+                    'client_name': r['client_name'],
+                    'job_title': r['job_title'],
+                    'action': r['action'],
+                    'reason': r['reason'],
+                    'created_at': timezone.localtime(r['created_at']).strftime('%d %b %Y %H:%M'),
+                })
+            return JsonResponse({
+                'employee_id': context['emp_filter'],
+                'employee_name': context.get('selected_employee_name', ''),
+                'count': len(rows),
+                'rows': rows,
+            })
+        return self.render_to_response(context)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+
+        range_filter, emp_filter, start_date_str, end_date_str = self._resolve_filters()
+        start, end = self._date_bounds(range_filter, start_date_str, end_date_str)
 
         apps_qs = get_tenant_applications_qs(user)
         history_qs = ApplicationStatusHistory.objects.filter(
@@ -6262,6 +6309,9 @@ class EmployeeActivityDashboardView(RecruiterRequiredMixin, TemplateView):
         if start:
             history_qs = history_qs.filter(created_at__gte=start)
             cands_qs = cands_qs.filter(created_at__gte=start)
+        if end:
+            history_qs = history_qs.filter(created_at__lt=end)
+            cands_qs = cands_qs.filter(created_at__lt=end)
 
         # ---- Gather the set of employees ----
         employee_ids = set()
@@ -6279,17 +6329,42 @@ class EmployeeActivityDashboardView(RecruiterRequiredMixin, TemplateView):
         employee_ids.update(c for c in cands_qs.values_list('created_by_id', flat=True) if c)
         employee_ids.update(a for a in apps_qs.values_list('recruiter_id', flat=True) if a)
 
-        employees = list(User.objects.filter(id__in=employee_ids).order_by('first_name', 'email'))
+        employees = list(
+            User.objects.filter(id__in=employee_ids)
+            .only('id', 'first_name', 'last_name', 'email')
+            .order_by('first_name', 'email')
+        )
 
-        # ---- Summary counts ----
+        # ---- Summary counts (aggregated in SQL, no N+1 loops) ----
         SUB = Application.RecruitmentSubStatus
-        SHARED_STAGE = Application.RecruitmentStage.SHARED_WITH_CLIENT
+        SHARED_STAGE = Application.RecruitmentStage.SHARED_WITH_CLIENT.value
 
         REJECT_HOLD_SUBS = {
-            SUB.CLIENT_REJECTED, SUB.INTERVIEW_REJECTED, SUB.FINAL_REJECTED,
-            SUB.INTERNAL_ON_HOLD, SUB.CLIENT_ON_HOLD, SUB.FINAL_ON_HOLD,
-            SUB.BACKED_OUT, SUB.NO_SHOW, SUB.CANDIDATE_NO_SHOW,
+            SUB.CLIENT_REJECTED.value, SUB.INTERVIEW_REJECTED.value, SUB.FINAL_REJECTED.value,
+            SUB.INTERNAL_ON_HOLD.value, SUB.CLIENT_ON_HOLD.value, SUB.FINAL_ON_HOLD.value,
+            SUB.BACKED_OUT.value, SUB.NO_SHOW.value, SUB.CANDIDATE_NO_SHOW.value,
         }
+
+        actor = Coalesce('updated_by_id', 'created_by_id')
+        history_agg = list(
+            history_qs.annotate(actor_id=actor)
+            .values('actor_id')
+            .annotate(
+                total_actions=Count('id'),
+                shared=Sum(Case(When(new_stage=SHARED_STAGE, then=1), default=0, output_field=IntegerField())),
+                shortlisted=Sum(Case(When(new_sub_status=SUB.SHORTLISTED.value, then=1), default=0, output_field=IntegerField())),
+                interview_scheduled=Sum(Case(When(new_sub_status=SUB.INTERVIEW_SCHEDULED.value, then=1), default=0, output_field=IntegerField())),
+                selected=Sum(Case(When(new_sub_status=SUB.FINAL_SELECTED.value, then=1), default=0, output_field=IntegerField())),
+                joined=Sum(Case(When(new_sub_status=SUB.JOINED.value, then=1), default=0, output_field=IntegerField())),
+                rejected_hold=Sum(Case(When(new_sub_status__in=REJECT_HOLD_SUBS, then=1), default=0, output_field=IntegerField())),
+            )
+        )
+
+        cand_agg = list(
+            cands_qs.annotate(owner_id=Coalesce('uploaded_by_id', 'created_by_id'))
+            .values('owner_id')
+            .annotate(cvs_added=Count('id'))
+        )
 
         summary = {
             e.id: {
@@ -6308,39 +6383,31 @@ class EmployeeActivityDashboardView(RecruiterRequiredMixin, TemplateView):
             for e in employees
         }
 
-        def actor_id(entry):
-            return entry.updated_by_id or entry.created_by_id
-
-        for entry in history_qs.iterator():
-            eid = actor_id(entry)
-            if eid not in summary:
+        for row in history_agg:
+            eid = row['actor_id']
+            if eid is None or eid not in summary:
                 continue
-            row = summary[eid]
-            row['total_actions'] += 1
-            if entry.new_stage == SHARED_STAGE:
-                row['shared'] += 1
-            if entry.new_sub_status == SUB.SHORTLISTED:
-                row['shortlisted'] += 1
-            if entry.new_sub_status == SUB.INTERVIEW_SCHEDULED:
-                row['interview_scheduled'] += 1
-            if entry.new_sub_status == SUB.FINAL_SELECTED:
-                row['selected'] += 1
-            if entry.new_sub_status == SUB.JOINED:
-                row['joined'] += 1
-            if entry.new_sub_status in REJECT_HOLD_SUBS:
-                row['rejected_hold'] += 1
+            r = summary[eid]
+            r['total_actions'] = row['total_actions'] or 0
+            r['shared'] = row['shared'] or 0
+            r['shortlisted'] = row['shortlisted'] or 0
+            r['interview_scheduled'] = row['interview_scheduled'] or 0
+            r['selected'] = row['selected'] or 0
+            r['joined'] = row['joined'] or 0
+            r['rejected_hold'] = row['rejected_hold'] or 0
 
-        for cand in cands_qs.iterator():
-            eid = cand.uploaded_by_id or cand.created_by_id
-            if eid in summary:
-                summary[eid]['cvs_added'] += 1
+        for row in cand_agg:
+            eid = row['owner_id']
+            if eid is not None and eid in summary:
+                summary[eid]['cvs_added'] = row['cvs_added'] or 0
 
         summary_rows = sorted(summary.values(), key=lambda r: (-r['total_actions'], -r['cvs_added'], r['name'].lower()))
 
-        # ---- Drill-down activity log ----
+        # ---- Drill-down activity log (capped) ----
         log_qs = history_qs
         if emp_filter:
             log_qs = log_qs.filter(Q(updated_by_id=emp_filter) | Q(created_by_id=emp_filter))
+        log_qs = log_qs.order_by('-created_at')[: self.LOG_CAP]
 
         activity_log = []
         for entry in log_qs.select_related('application__candidate__user').iterator():
@@ -6365,6 +6432,7 @@ class EmployeeActivityDashboardView(RecruiterRequiredMixin, TemplateView):
                 'employee_name': entry.actor_name,
                 'candidate_id': app.candidate_id,
                 'candidate_name': app.candidate.full_name or app.candidate.user.email,
+                'candidate_url': reverse('frontend:candidate_detail', kwargs={'pk': app.candidate_id}),
                 'client_name': client_name,
                 'job_title': app.job.title if app.job else '',
                 'action': action,
@@ -6372,19 +6440,27 @@ class EmployeeActivityDashboardView(RecruiterRequiredMixin, TemplateView):
                 'created_at': entry.created_at,
             })
 
-        activity_log.sort(key=lambda r: r['created_at'], reverse=True)
-
         # Employee dropdown options (for the filter).
         employee_options = [
             {'id': str(e.id), 'name': _employee_display_name(e)}
             for e in employees
         ]
 
+        selected_employee_name = ''
+        if emp_filter:
+            emp_map = {str(e.id): e for e in employees}
+            selected = emp_map.get(emp_filter)
+            if selected:
+                selected_employee_name = _employee_display_name(selected)
+
         context['summary_rows'] = summary_rows
         context['activity_log'] = activity_log
         context['employee_options'] = employee_options
         context['range_filter'] = range_filter
         context['emp_filter'] = emp_filter
+        context['start_date'] = start_date_str
+        context['end_date'] = end_date_str
+        context['selected_employee_name'] = selected_employee_name
         return context
 
 
